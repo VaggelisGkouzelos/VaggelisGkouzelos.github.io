@@ -1,0 +1,1090 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>VoltGaia — Η παρουσίαση</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700;800&subset=greek&display=swap" rel="stylesheet">
+<!--
+  VoltGaia — κινηματογραφική παρουσίαση σε 11 σκηνές. Ένα αρχείο, τοπική προβολή.
+  Three.js r128 (cdnjs) + bloom/gamma (jsdelivr, three@0.128.0/examples/js). Ήχος: Web Audio, παράγεται εδώ.
+  ΚΛΙΚ ΟΠΟΥΔΗΠΟΤΕ = επόμενη σκηνή, πάντα απαλά: ίδιο 3D περιβάλλον → η κάμερα πετάει·
+  άλλο περιβάλλον → η εικόνα «λιώνει» στην επόμενη (στιγμιότυπο του καμβά που σβήνει με θόλωμα).
+  ΚΑΝΟΝΕΣ ΠΕΡΙΕΧΟΜΕΝΟΥ: όλα τα νούμερα είναι πραγματικά (πάρκο αναφοράς 500 kWp)· το «αναμενόμενο»
+  λέγεται «μοντέλο»· καμία απόδοση ευθύνης σε τρίτους· ό,τι δεν αποδεικνύεται = «άγνωστο».
+-->
+<style>
+  :root{ --ink:#E8EEF8; --muted:#9AA9C4; --gold:#FFB52E; --red:#FF4D5E; --blue:#4FA3FF; --bg:#03060D; }
+  *{ box-sizing:border-box; margin:0; padding:0 }
+  html,body{ height:100%; background:var(--bg); color:var(--ink); overflow:hidden; cursor:pointer;
+    font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased;
+    -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none }
+  #gl{ position:fixed; inset:0; width:100%; height:100%; display:block }
+  /* Το στιγμιότυπο της προηγούμενης σκηνής: σβήνει πάνω από την καινούργια (cross-dissolve) */
+  #snap{ position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:15; opacity:0; transform-origin:50% 50% }
+  #snap.go{ transition:opacity 1.6s cubic-bezier(.45,0,.2,1), transform 1.6s cubic-bezier(.3,0,.2,1), filter 1.6s; opacity:0!important; transform:scale(1.07); filter:blur(12px) saturate(1.3) }
+  #veil{ position:fixed; inset:0; background:#000; z-index:50; pointer-events:none; transition:opacity 2.2s ease }
+  #veil.off{ opacity:0 }
+  #flash{ position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:41 }
+  #flare{ position:fixed; inset:0; pointer-events:none; z-index:12; mix-blend-mode:screen }
+  #flare i{ position:absolute; border-radius:50%; transform:translate(-50%,-50%); opacity:0 }
+  #progress{ position:fixed; left:0; top:0; height:2px; background:linear-gradient(90deg,var(--gold),#fff3c4); z-index:46;
+    width:0; transition:width 1.2s cubic-bezier(.3,0,.2,1); box-shadow:0 0 12px var(--gold) }
+
+  /* ── Κείμενο σκηνών ─────────────────────────────────────────────────────── */
+  #ui{ position:fixed; inset:0; z-index:20; pointer-events:none }
+  .txt{ position:absolute; left:6vw; right:6vw; top:50%; transform:translateY(-50%) }
+  .txt.top{ top:11vh; transform:none } .txt.bottom{ top:auto; bottom:13vh; transform:none }
+  .txt.right{ left:auto; right:6vw; width:min(520px,88vw) } .txt.left{ right:auto; width:min(600px,50vw) }
+  .txt.center{ text-align:center }
+  .txt.boxed{ background:rgba(5,10,22,.5); -webkit-backdrop-filter:blur(14px) saturate(1.2); backdrop-filter:blur(14px) saturate(1.2);
+    border:1px solid rgba(255,255,255,.09); border-radius:24px; padding:26px 30px; max-width:min(800px,88vw) }
+  .txt.boxed.right{ max-width:min(520px,88vw) } .txt.boxed .p{ color:#C9D4E8 }
+  .txt.center.boxed{ left:0; right:0; margin-left:auto; margin-right:auto; width:min(800px,88vw) }
+  /* Inter, όχι monospace: τα ελληνικά κεφαλαία με μεγάλη απόσταση διαβάζονταν σαν σκόρπια γράμματα */
+  .kicker{ font:700 12.5px/1.45 Inter,sans-serif; letter-spacing:.16em; text-transform:uppercase; color:var(--gold); margin-bottom:16px }
+  .h0{ font-weight:900; font-size:clamp(44px,9.5vw,150px); line-height:.94; letter-spacing:-.045em; text-shadow:0 6px 60px rgba(0,0,0,.6) }
+  .h1{ font-weight:900; font-size:clamp(34px,6.4vw,92px); line-height:1.02; letter-spacing:-.035em; text-shadow:0 4px 40px rgba(0,0,0,.55) }
+  .h2{ font-weight:800; font-size:clamp(26px,4.1vw,58px); line-height:1.08; letter-spacing:-.025em; text-shadow:0 4px 30px rgba(0,0,0,.6) }
+  .p{ font-weight:400; font-size:clamp(15px,1.55vw,21px); line-height:1.55; color:var(--muted); margin-top:18px; max-width:720px; text-shadow:0 2px 14px rgba(0,0,0,.8) }
+  .center .p{ margin-left:auto; margin-right:auto }
+  .gold{ color:var(--gold) } .red{ color:var(--red) } .blue{ color:var(--blue) } .dim{ color:var(--muted) }
+  .shine{ background:linear-gradient(100deg,#FFB52E 20%,#FFF1C4 45%,#FFB52E 70%); background-size:220% 100%;
+    -webkit-background-clip:text; background-clip:text; color:transparent; animation:shine 5s ease-in-out infinite }
+  @keyframes shine{ 0%,100%{ background-position:100% 0 } 50%{ background-position:0 0 } }
+  .w{ display:inline-block; opacity:0; transform:translateY(.55em); filter:blur(10px);
+      transition:opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1), filter .8s }
+  .w.in{ opacity:1; transform:none; filter:none }
+  /* έξοδος: το παλιό κείμενο ανεβαίνει και σβήνει, πριν μπει το νέο */
+  .txt.out{ transition:opacity .55s ease, transform .7s cubic-bezier(.4,0,.2,1), filter .6s; opacity:0; filter:blur(8px) }
+  .txt.out:not(.top):not(.bottom){ transform:translateY(calc(-50% - 26px)) } .txt.out.top,.txt.out.bottom{ transform:translateY(-26px) }
+  .mono{ font-family:"JetBrains Mono",monospace }
+
+  /* HUD της μέρας */
+  #hud{ position:fixed; left:50%; bottom:6vh; transform:translate(-50%,16px); z-index:22; width:min(760px,92vw); opacity:0; pointer-events:none;
+    transition:opacity .8s, transform .8s cubic-bezier(.2,.7,.2,1) }
+  #hud.on{ opacity:1; transform:translate(-50%,0); pointer-events:auto }
+  /* κρυφά = και για αναγνώστες οθόνης (visibility), όχι μόνο διάφανα· η καθυστέρηση αφήνει να σβήσουν απαλά */
+  #hud,#card,#calc{ visibility:hidden; transition-property:opacity,transform,visibility; transition-delay:0s,0s,.8s }
+  #hud.on,#card.on,#calc.on{ visibility:visible; transition-delay:0s }
+  .hudrow{ display:flex; gap:16px; align-items:flex-end; justify-content:space-between; margin-bottom:12px }
+  .big{ font:800 clamp(22px,3.4vw,44px)/1 "JetBrains Mono",monospace; font-variant-numeric:tabular-nums }
+  .lab{ font-size:12px; color:var(--muted); margin-top:6px; letter-spacing:.04em }
+  #scrub{ width:100%; height:30px; position:relative; cursor:ew-resize; touch-action:none }
+  #scrub .track{ position:absolute; left:0; right:0; top:12px; height:6px; display:flex; gap:3px }
+  #scrub .track i{ flex:1; border-radius:3px; background:rgba(255,255,255,.13); transition:background .3s }
+  #scrub .track i.on.ok{ background:var(--gold) } #scrub .track i.on.bad{ background:var(--red) }
+  #scrub .head{ position:absolute; top:4px; width:3px; height:22px; background:#fff; border-radius:2px; box-shadow:0 0 12px #fff }
+  .glass{ background:rgba(8,14,28,.55); -webkit-backdrop-filter:blur(14px) saturate(1.3); backdrop-filter:blur(14px) saturate(1.3);
+    border:1px solid rgba(255,255,255,.09); border-radius:18px; padding:16px 20px; cursor:default }
+
+  /* Κάρτα καταρράκτη + αριθμομηχανή */
+  #card,#calc{ position:fixed; top:50%; z-index:23; opacity:0; pointer-events:none; transition:opacity .7s, transform .8s cubic-bezier(.2,.7,.2,1) }
+  #card{ left:6vw; top:auto; bottom:12vh; width:min(380px,88vw); transform:translateY(20px) } #card.on{ opacity:1; transform:none; pointer-events:auto }
+  #calc{ left:5vw; width:min(430px,90vw); transform:translate(-20px,-50%) } #calc.on{ opacity:1; transform:translate(0,-50%); pointer-events:auto }
+  #card h3{ font-size:22px; font-weight:800; margin-bottom:6px } #card .eur{ font:800 40px/1 "JetBrains Mono",monospace; margin:8px 0 }
+  #card .act{ margin-top:12px; color:var(--ink); font-size:15px; line-height:1.5 }
+  #calc label{ display:block; font-size:13px; color:var(--muted); margin-top:16px }
+  #calc label b{ float:right; color:var(--ink); font-family:"JetBrains Mono",monospace }
+  #calc input[type=range]{ width:100%; margin-top:8px; accent-color:var(--gold); cursor:ew-resize }
+  #calc .res{ font:800 clamp(38px,5vw,64px)/1 "JetBrains Mono",monospace; color:var(--red); margin-top:20px }
+  #calc .note{ font-size:12px; color:var(--muted); margin-top:10px; line-height:1.5 }
+
+  /* Χειριστήρια */
+  #nav{ position:fixed; left:0; right:0; bottom:0; z-index:45; display:flex; align-items:center; gap:14px; padding:14px 18px; pointer-events:none }
+  #dots{ display:flex; gap:7px; margin:0 auto; pointer-events:auto }
+  #dots i{ width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.22); cursor:pointer; transition:all .4s }
+  #dots i.on{ background:var(--gold); width:22px; border-radius:4px }
+  .nb{ pointer-events:auto; background:rgba(255,255,255,.07); color:var(--ink); border:1px solid rgba(255,255,255,.14); border-radius:999px;
+    font:600 13px Inter,sans-serif; padding:10px 16px; cursor:pointer; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px) }
+  .nb:hover{ background:rgba(255,255,255,.14) }
+  #hint{ position:fixed; left:50%; bottom:64px; transform:translateX(-50%); white-space:nowrap; text-align:center; font:600 12px Inter,sans-serif; letter-spacing:.14em; text-transform:uppercase;
+    color:rgba(232,238,248,.7); z-index:44; pointer-events:none; animation:breathe 2.6s ease-in-out infinite; transition:opacity .6s }
+  #hint.hide{ opacity:0; animation:none }
+  @keyframes breathe{ 0%,100%{ opacity:.35 } 50%{ opacity:.9 } }
+  .cta{ pointer-events:auto; display:inline-block; margin-top:30px; background:var(--gold); color:#111; font-weight:800; font-size:18px;
+    padding:16px 30px; border-radius:999px; text-decoration:none; box-shadow:0 12px 40px rgba(255,181,46,.35); cursor:pointer }
+  .cta:hover{ filter:brightness(1.08) }
+  #nogl{ position:fixed; inset:0; display:none; align-items:center; justify-content:center; text-align:center; padding:30px; z-index:60; background:#03060D }
+  @media (max-width:640px){
+    #dots{ display:none } #nav{ justify-content:space-between }
+    #card{ top:auto; bottom:90px; right:4vw; transform:translateY(20px) } #card.on{ transform:none }
+    #calc{ top:auto; bottom:80px; left:4vw; transform:translateY(20px) } #calc.on{ transform:none }
+    .txt.right,.txt.left{ left:6vw; right:6vw; width:auto } .txt.boxed{ padding:20px 22px }
+    #hint{ bottom:70px }
+  }
+  /* κινητό πλάγια (χαμηλή οριζόντια οθόνη): μικρότερα γράμματα, η κάρτα δεξιά, τίποτα δεν κόβεται */
+  @media (max-height:520px) and (min-width:641px){
+    .kicker{ font-size:10.5px; margin-bottom:8px }
+    .h0{ font-size:clamp(32px,7vw,64px) } .h1{ font-size:clamp(28px,5vw,46px) } .h2{ font-size:clamp(19px,3vw,28px) }
+    .p{ font-size:12.5px; line-height:1.45; margin-top:8px }
+    .txt.top{ top:6vh } .txt.bottom{ bottom:16vh } .txt.boxed{ padding:16px 20px }
+    #card{ left:auto; right:3vw; bottom:64px; width:min(300px,38vw); padding:14px 16px } #card h3{ font-size:17px } #card .eur{ font-size:26px; margin:4px 0 } #card .act{ font-size:12.5px; margin-top:6px }
+    #calc{ max-height:calc(100vh - 90px); overflow:auto; top:12px; transform:translateX(-20px) } #calc.on{ transform:none }
+    #hud{ bottom:58px }
+  }
+  @media (prefers-reduced-motion: reduce){ .w{ transition:opacity .4s } #snap.go{ transition:opacity .9s; transform:none; filter:none } }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="snap"></canvas>
+<div id="flare"></div>
+<div id="flash"></div><div id="veil"></div>
+<div id="progress"></div>
+
+<div id="ui"></div>
+
+<div id="hud" class="glass">
+  <div class="hudrow">
+    <div><div class="big mono" id="hTime">07:00</div><div class="lab">Σάββατο 10/10/2026 · ώρα Ελλάδας</div></div>
+    <div><div class="big gold" id="hMade">0</div><div class="lab">kWh έβγαλε το πάρκο</div></div>
+    <div><div class="big blue" id="hSun">0</div><div class="lab">W/m² ήλιος (δορυφόρος)</div></div>
+    <div><div class="big red" id="hLost">€0</div><div class="lab">χάθηκαν (μοντέλο)</div></div>
+  </div>
+  <div id="scrub"><div class="track" id="track"></div><div class="head" id="head"></div></div>
+</div>
+
+<div id="card" class="glass"></div>
+
+<div id="calc" class="glass">
+  <div class="kicker">Το δικό σου πάρκο</div>
+  <label>Ισχύς <b id="vK">500 kWp</b><input id="iK" type="range" min="100" max="5000" step="50" value="500"></label>
+  <label>Τιμή πώλησης <b id="vP">70 €/MWh</b><input id="iP" type="range" min="40" max="160" step="1" value="70"></label>
+  <label>Απώλεια που δεν βλέπεις <b id="vL">5%</b><input id="iL" type="range" min="1" max="15" step="0.5" value="5"></label>
+  <div class="res" id="res">−€0</div>
+  <div class="lab">τον χρόνο</div>
+  <p class="note">Εκτίμηση, όχι μέτρηση: 1.400 kWh ανά kWp τον χρόνο (τυπική τιμή για την Ελλάδα). Το πραγματικό νούμερο του πάρκου σου βγαίνει από τις δικές του μετρήσεις.</p>
+</div>
+
+<div id="nav">
+  <button class="nb" id="prev" type="button" aria-label="Προηγούμενη σκηνή">←</button>
+  <div id="dots"></div>
+  <button class="nb" id="mute" type="button" aria-label="Ήχος">🔊</button>
+</div>
+<div id="hint">κλικ οπουδήποτε · συνέχεια</div>
+<div id="nogl"><div><div class="h2">Χρειάζεται WebGL</div><p class="p">Άνοιξε την παρουσίαση σε Chrome, Safari ή Edge με ενεργή επιτάχυνση γραφικών.</p></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/GammaCorrectionShader.js"></script>
+<script>
+'use strict';
+if(typeof THREE === 'undefined'){ document.getElementById('nogl').style.display='flex';
+  document.querySelector('#nogl .p').textContent='Δεν φόρτωσε η βιβλιοθήκη 3D (χρειάζεται σύνδεση στο internet). Δοκίμασε ξανά.'; throw new Error('THREE not loaded'); }
+/* ═════════════════════════════════════════════════════════════════════════════
+   0. ΔΕΔΟΜΕΝΑ — πραγματικά, από το πάρκο αναφοράς (FusionSolar + Open-Meteo/EUMETSAT)
+   ═════════════════════════════════════════════════════════════════════════════ */
+const DAY = [ // [ώρα, παραγωγή kWh, μοντέλο kWh, ακτινοβολία W/m²] — Σάββατο 10/10/2026
+  [ 8, 73, 72,160],[ 9,190,178,406],[10,148,263,621],[11,1,325,787],[12,1,359,886],[13,1,365,909],
+  [14,  1,335,832],[15,  1,285,692],[16,  1,100,230],[17,1, 36, 82],[18,1, 16, 36]];
+const PRICE = 0.06887, LAT = 39.2109, LON = 22.2582, TZ = 3;
+const isStop = r => !!r && r[1] < 0.25*r[2] && r[2] > 30;
+const rowAt = h => DAY.find(r => h >= r[0] && h < r[0]+1) || null;
+function totalsAt(h){ let a=0,m=0; for(const [hr,x,y] of DAY){ const f=Math.max(0,Math.min(1,h-hr)); a+=x*f; m+=y*f; } return {made:a, model:m, lost:Math.max(0,m-a)}; }
+// Θέση ήλιου (NOAA) για 10/10/2026, τοπική ώρα
+function sunAt(h){
+  const rad=Math.PI/180, doy=283, g=2*Math.PI/365*(doy-1+(h-TZ-12)/24);
+  const eqt=229.18*(0.000075+0.001868*Math.cos(g)-0.032077*Math.sin(g)-0.014615*Math.cos(2*g)-0.040849*Math.sin(2*g));
+  const d=0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g);
+  const ha=((h*60+eqt+4*LON-60*TZ)/4-180)*rad, p=LAT*rad;
+  const el=Math.asin(Math.max(-1,Math.min(1,Math.sin(p)*Math.sin(d)+Math.cos(p)*Math.cos(d)*Math.cos(ha))));
+  const az=Math.atan2(Math.sin(ha),Math.cos(ha)*Math.sin(p)-Math.tan(d)*Math.cos(p))+Math.PI;
+  // Three: x = ανατολή, y = πάνω, z = νότος (βορράς = −z)
+  return { el, az, dir:new THREE.Vector3(Math.sin(az)*Math.cos(el), Math.sin(el), -Math.cos(az)*Math.cos(el)) };
+}
+const nf = n => Math.round(n).toLocaleString('el-GR');
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), lerp=(a,b,t)=>a+(b-a)*t, smooth=t=>t*t*(3-2*t);
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   1. ΗΧΟΣ — παράγεται εδώ (Web Audio). Εξελίσσεται: drone →
+      ατμοσφαιρικό pad → παλμός → arpeggio → φινάλε. Ξεκινά μόνο μετά από κλικ.
+   ═════════════════════════════════════════════════════════════════════════════ */
+const Sound = (() => {
+  let ac=null, master, wet, muted=false;
+  const st = { pad:0, cutoff:400, pulse:0, arp:0, alarm:0, bpm:76 };
+  let padVoices=[], padFilter, padGain, alarmGain, alarmOsc=[], nextBeat=0, beat=0, chordIdx=0, nextChord=0, timer=null;
+  const N = n => 440*Math.pow(2,(n-69)/12);                     // MIDI → Hz
+  const CHORDS = [[57,60,64],[53,57,60],[60,64,67],[55,59,62]];   // Am F C G
+  function init(){
+    if(ac) return;
+    try{ ac = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return; }
+    const comp=ac.createDynamicsCompressor(); comp.threshold.value=-14; comp.ratio.value=4;
+    master=ac.createGain(); master.gain.value=0.85; master.connect(comp); comp.connect(ac.destination);
+    // αντήχηση: παραγόμενη απόκριση θορύβου που σβήνει
+    const len=ac.sampleRate*3.2, ir=ac.createBuffer(2,len,ac.sampleRate);
+    for(let c=0;c<2;c++){ const d=ir.getChannelData(c); for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6); }
+    const conv=ac.createConvolver(); conv.buffer=ir; wet=ac.createGain(); wet.gain.value=0.9; wet.connect(conv); conv.connect(master);
+    // pad: 3 φωνές × 2 πριονωτοί, χαμηλοπερατό φίλτρο
+    padFilter=ac.createBiquadFilter(); padFilter.type='lowpass'; padFilter.frequency.value=300; padFilter.Q.value=0.7;
+    padGain=ac.createGain(); padGain.gain.value=0; padFilter.connect(padGain); padGain.connect(master); padGain.connect(wet);
+    CHORDS[0].forEach(n=>{ [-7,7].forEach(det=>{ const o=ac.createOscillator(); o.type='sawtooth'; o.frequency.value=N(n-12); o.detune.value=det;
+      const g=ac.createGain(); g.gain.value=0.05; o.connect(g); g.connect(padFilter); o.start(); padVoices.push(o); }); });
+    // drone συναγερμού: δεύτερη μικρή (A1 + Bb1)
+    alarmGain=ac.createGain(); alarmGain.gain.value=0; const af=ac.createBiquadFilter(); af.type='lowpass'; af.frequency.value=500;
+    af.connect(alarmGain); alarmGain.connect(master); alarmGain.connect(wet);
+    [33,34].forEach(n=>{ const o=ac.createOscillator(); o.type='sawtooth'; o.frequency.value=N(n); o.connect(af); o.start(); alarmOsc.push(o); });
+    nextBeat=ac.currentTime+0.1; nextChord=ac.currentTime;
+    timer=setInterval(tick,40);
+  }
+  function env(g,t,a,peak,d){ g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(peak,t+a); g.gain.exponentialRampToValueAtTime(0.0001,t+a+d); }
+  function tone(freq,t,{type='sine',a=0.01,d=0.6,vol=0.2,toWet=0.3,cut=0}={}){
+    const o=ac.createOscillator(); o.type=type; o.frequency.value=freq; const g=ac.createGain(); let node=o;
+    if(cut){ const f=ac.createBiquadFilter(); f.type='lowpass'; f.frequency.value=cut; o.connect(f); node=f; }
+    node.connect(g); g.connect(master); if(toWet){ const w=ac.createGain(); w.gain.value=toWet; g.connect(w); w.connect(wet); }
+    env(g,t,a,vol,d); o.start(t); o.stop(t+a+d+0.05);
+  }
+  function noise(t,dur,{vol=0.3,f0=800,f1=8000,q=1,type='bandpass'}={}){
+    const b=ac.createBuffer(1,ac.sampleRate*dur,ac.sampleRate), d=b.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+    const s=ac.createBufferSource(); s.buffer=b; const f=ac.createBiquadFilter(); f.type=type; f.Q.value=q;
+    f.frequency.setValueAtTime(f0,t); f.frequency.exponentialRampToValueAtTime(f1,t+dur);
+    const g=ac.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+dur*0.6); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    s.connect(f); f.connect(g); g.connect(master); g.connect(wet); s.start(t); s.stop(t+dur);
+  }
+  function tick(){
+    if(!ac) return;
+    const now=ac.currentTime, spb=60/st.bpm;
+    // αλλαγή συγχορδίας του pad κάθε 8 δευτ.
+    if(now>=nextChord){ chordIdx=(chordIdx+1)%4; const ch=CHORDS[chordIdx];
+      padVoices.forEach((o,i)=>o.frequency.setTargetAtTime(N(ch[(i>>1)%3]-12),now,1.2)); nextChord=now+8; }
+    padGain.gain.setTargetAtTime(muted?0:st.pad*0.55,now,0.8);
+    padFilter.frequency.setTargetAtTime(st.cutoff,now,1.0);
+    alarmGain.gain.setTargetAtTime(muted?0:st.alarm*0.09,now,0.4);
+    while(nextBeat<now+0.15){
+      const t=nextBeat;
+      if(!muted){
+        if(st.pulse>0){ // «καρδιά»: χαμηλό kick
+          const o=ac.createOscillator(), g=ac.createGain(); o.frequency.setValueAtTime(110,t); o.frequency.exponentialRampToValueAtTime(38,t+0.35);
+          o.connect(g); g.connect(master); env(g,t,0.004,0.5*st.pulse,0.42); o.start(t); o.stop(t+0.5);
+        }
+        if(st.arp>0){ // arpeggio 16ων
+          const ch=CHORDS[chordIdx]; for(let k=0;k<4;k++){ const n=ch[(beat*4+k)%3]+12*(1+((beat*4+k)>>2)%2);
+            tone(N(n),t+k*spb/4,{type:'square',d:0.16,vol:0.035*st.arp,toWet:0.5,cut:1400+st.cutoff}); }
+        }
+      }
+      nextBeat+=spb; beat++;
+    }
+  }
+  const api = {
+    init, get on(){ return !!ac; },
+    set(o){ Object.assign(st,o); },
+    toggle(){ muted=!muted; if(master) master.gain.setTargetAtTime(muted?0:0.85,ac.currentTime,0.1); return muted; },
+    whoosh(){ if(ac&&!muted) noise(ac.currentTime,1.1,{vol:0.22,f0:300,f1:5000,q:0.8}); },
+    glitch(){ if(!ac||muted) return; const t=ac.currentTime; for(let i=0;i<9;i++){ tone(80+Math.random()*1800,t+i*0.07,{type:'square',d:0.05,vol:0.08,toWet:0}); }
+      noise(t,0.6,{vol:0.25,f0:4000,f1:200,q:4}); },
+    shatter(){ if(!ac||muted) return; const t=ac.currentTime; noise(t,2.4,{vol:0.35,f0:9000,f1:300,q:0.6,type:'highpass'});
+      tone(55,t,{d:2.5,vol:0.5,toWet:0.6}); },
+    sting(){ if(!ac||muted) return; const t=ac.currentTime; [45,52,57,60].forEach((n,i)=>tone(N(n),t+i*0.02,{type:'sawtooth',d:3.5,vol:0.05,toWet:0.8,cut:900})); },
+    coin(frozen){ if(!ac||muted) return; const t=ac.currentTime, f=frozen?700:2200+Math.random()*900;
+      tone(f,t,{d:frozen?0.5:0.25,vol:0.05,toWet:0.4}); tone(f*2.76,t,{d:0.12,vol:0.02,toWet:0.3}); },
+    tick(){ if(!ac||muted) return; tone(1600,ac.currentTime,{d:0.04,vol:0.04,toWet:0}); },
+    riser(){ if(!ac||muted) return; noise(ac.currentTime,3.6,{vol:0.3,f0:200,f1:9000,q:2}); },
+    impact(){ if(!ac||muted) return; const t=ac.currentTime; tone(41,t,{d:3,vol:0.7,toWet:0.5});
+      [48,55,60,64,67,72,76].forEach((n,i)=>tone(N(n),t+i*0.03,{type:'sawtooth',d:6,vol:0.045,toWet:1,cut:2600})); },
+  };
+  return api;
+})();
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   2. THREE.JS — renderer, bloom, κοινά υλικά/υφές
+   ═════════════════════════════════════════════════════════════════════════════ */
+const canvas=document.getElementById('gl');
+let renderer;
+try{ renderer=new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'}); }
+catch(e){ document.getElementById('nogl').style.display='flex'; throw e; }
+const W=()=>innerWidth, H=()=>innerHeight;
+renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth<700?1.5:2));
+renderer.setSize(W(),H());
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.05;
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const camera=new THREE.PerspectiveCamera(50,W()/H(),0.5,6000);
+
+let composer=null, bloom=null, renderPass=null, cine=null;
+if(THREE.EffectComposer && THREE.UnrealBloomPass){
+  composer=new THREE.EffectComposer(renderer);
+  renderPass=new THREE.RenderPass(new THREE.Scene(),camera); composer.addPass(renderPass);
+  bloom=new THREE.UnrealBloomPass(new THREE.Vector2(W(),H()),0.7,0.55,0.82); composer.addPass(bloom);
+  // Ο composer δουλεύει σε γραμμικό χώρο· χωρίς αυτό τα χρώματα βγαίνουν ξεπλυμένα.
+  if(THREE.GammaCorrectionShader) composer.addPass(new THREE.ShaderPass(THREE.GammaCorrectionShader));
+  cine=new THREE.ShaderPass({ uniforms:{ tDiffuse:{value:null}, uTime:{value:0}, uRes:{value:new THREE.Vector2(W(),H())} },
+    vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader:`uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uRes; varying vec2 vUv;
+      void main(){ vec2 c=vUv-.5; float d=length(c); float ca=.0028*d;
+        vec3 col=vec3(texture2D(tDiffuse,vUv+c*ca).r, texture2D(tDiffuse,vUv).g, texture2D(tDiffuse,vUv-c*ca).b);
+        col*=mix(.70,1.,smoothstep(.85,.22,d));                                     // βινιέτα
+        float n=fract(sin(dot(vUv*uRes+fract(uTime)*97.,vec2(12.9898,78.233)))*43758.5453);
+        col+=(n-.5)*.03;                                                           // κόκκος φιλμ
+        gl_FragColor=vec4(col,1.); }` });
+  composer.addPass(cine);
+}
+function canvasTex(size,draw){ const c=document.createElement('canvas'); c.width=c.height=size; draw(c.getContext('2d'),size); const t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; return t; }
+const glowTex=canvasTex(256,(g,s)=>{ const r=g.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+  r.addColorStop(0,'rgba(255,255,255,1)'); r.addColorStop(.18,'rgba(255,235,180,.9)'); r.addColorStop(.45,'rgba(255,170,60,.25)'); r.addColorStop(1,'rgba(255,140,40,0)');
+  g.fillStyle=r; g.fillRect(0,0,s,s); });
+const raysTex=canvasTex(512,(g,s)=>{ g.translate(s/2,s/2); for(let i=0;i<24;i++){ g.rotate(Math.PI*2/24); const len=s*(i%2?.36:.5);
+  const gr=g.createLinearGradient(0,0,len,0); gr.addColorStop(0,'rgba(255,240,190,.55)'); gr.addColorStop(1,'rgba(255,240,190,0)');
+  g.fillStyle=gr; g.beginPath(); g.moveTo(0,-s*.012); g.lineTo(len,0); g.lineTo(0,s*.012); g.fill(); } });
+const dotTex=canvasTex(64,(g,s)=>{ const r=g.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2); r.addColorStop(0,'rgba(255,255,255,1)'); r.addColorStop(.35,'rgba(255,255,255,.6)'); r.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=r; g.fillRect(0,0,s,s); });
+function makeStars(n,radius,size){
+  const g=new THREE.BufferGeometry(), p=new Float32Array(n*3);
+  for(let i=0;i<n;i++){ const u=Math.random()*2-1, th=Math.random()*Math.PI*2, r=radius*(0.85+Math.random()*0.15), s=Math.sqrt(1-u*u);
+    p[i*3]=r*s*Math.cos(th); p[i*3+1]=r*u; p[i*3+2]=r*s*Math.sin(th); }
+  g.setAttribute('position',new THREE.BufferAttribute(p,3));
+  return new THREE.Points(g,new THREE.PointsMaterial({size, map:dotTex, transparent:true, depthWrite:false, color:0xdfe8ff, sizeAttenuation:true, fog:false}));
+}
+// ψευδοτυχαίο με σπόρο: ίδιο τοπίο σε κάθε προβολή
+let seed=11; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+function vnoise(x,z){ const xi=Math.floor(x), zi=Math.floor(z), xf=x-xi, zf=z-zi;
+  const h=(a,b)=>{ const s=Math.sin(a*127.1+b*311.7)*43758.5453; return s-Math.floor(s); };
+  const u=smooth(xf), v=smooth(zf); return lerp(lerp(h(xi,zi),h(xi+1,zi),u),lerp(h(xi,zi+1),h(xi+1,zi+1),u),v); }
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   3. ΣΚΗΝΗ ΠΑΡΚΟΥ — έδαφος, ουρανός, ήλιος, πάνελ (instanced), ροή ενέργειας, καμπύλες
+   ═════════════════════════════════════════════════════════════════════════════ */
+const park={ scene:new THREE.Scene() };
+// θέσεις κάμερας (x,z) που χρησιμοποιούν οι σκηνές του πάρκου — εκεί δεν φυτρώνουν δέντρα
+const CAM_SPOTS=[[-150,70],[-135,58],[-120,46],[0,82],[-35,72],[-70,62],[0,74],[0,50]];
+(function buildPark(){
+  const S=park.scene;
+  // ουρανός: σφαίρα με shader που ακολουθεί τον ήλιο
+  park.skyU={ uSun:{value:new THREE.Vector3(0,1,0)}, uDay:{value:1}, uDusk:{value:0} };
+  const sky=new THREE.Mesh(new THREE.SphereGeometry(3000,48,24), park.skyMat=new THREE.ShaderMaterial({ side:THREE.BackSide, depthWrite:false, uniforms:park.skyU,
+    vertexShader:`varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader:`uniform vec3 uSun; uniform float uDay, uDusk; varying vec3 vP;
+      void main(){ float h=max(vP.y,0.); vec3 nightTop=vec3(.01,.02,.06), nightHz=vec3(.04,.05,.12);
+        vec3 dayTop=vec3(.13,.36,.78), dayHz=vec3(.72,.84,.95), duskHz=vec3(1.,.55,.32), duskTop=vec3(.16,.18,.42);
+        vec3 top=mix(mix(nightTop,dayTop,uDay),duskTop,uDusk), hz=mix(mix(nightHz,dayHz,uDay),duskHz,uDusk);
+        vec3 c=mix(hz,top,pow(h,.55)); float s=max(dot(normalize(vP),normalize(uSun)),0.);
+        c+=vec3(1.,.75,.45)*pow(s,8.)*(.25+.6*uDusk)*uDay+vec3(1.,.9,.7)*pow(s,300.)*2.;
+        gl_FragColor=vec4(c,1.); }` }));
+  S.add(sky);
+  park.stars=makeStars(2500,2600,7); S.add(park.stars);
+  // έδαφος: χωράφια κοντά, λόφοι και βουνά μακριά
+  const G=new THREE.PlaneGeometry(2400,2400,220,220); G.rotateX(-Math.PI/2);
+  const pos=G.attributes.position, col=new Float32Array(pos.count*3), c=new THREE.Color();
+  const fieldTones=[0x7FA552,0x93B562,0x6E9445,0xA7B86E,0xB9B072,0x86A858].map(h=>new THREE.Color(h));
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i), z=pos.getZ(i), d=Math.hypot(x,z);
+    let y=0; if(d>140){ y=(vnoise(x/90,z/90)*18+vnoise(x/30,z/30)*4)*smooth(clamp((d-140)/200,0,1)); }
+    if(z<-500) y+=Math.pow(clamp((-z-500)/500,0,1),1.4)*(160+vnoise(x/120,7)*160);  // βουνά βόρεια
+    pos.setY(i,y);
+    const cell=Math.floor((x+2000)/38)*31+Math.floor((z+2000)/38);
+    c.copy(fieldTones[Math.abs(Math.floor(Math.sin(cell*12.9898)*43758))%fieldTones.length]);
+    if(Math.abs(x)<56 && z>-40 && z<38) c.set(0xCFC19A);                      // χαλίκι μέσα στον φράχτη
+    if(x>60 && x<67) c.set(0xC9C5BA);                                          // δρόμος
+    if(y>60) c.lerp(new THREE.Color(0x8A9178),clamp((y-60)/120,0,1));           // πλαγιές
+    const haze=clamp((d-300)/1400,0,.75); c.lerp(new THREE.Color(0xB8C9DA),haze);
+    c.convertSRGBToLinear();   // τα hex είναι sRGB· η Three δουλεύει γραμμικά (αλλιώς το έδαφος «καίγεται» σε λευκό)
+    col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b;
+  }
+  G.setAttribute('color',new THREE.BufferAttribute(col,3)); G.computeVertexNormals();
+  const ground=new THREE.Mesh(G,new THREE.MeshStandardMaterial({vertexColors:true, roughness:1, metalness:0}));
+  ground.receiveShadow=true; S.add(ground);
+  // φως
+  park.hemi=new THREE.HemisphereLight(0xbfd9ff,0x3d4a2a,0.55); S.add(park.hemi);
+  park.sunLight=new THREE.DirectionalLight(0xfff1d6,2.2); park.sunLight.castShadow=true;
+  const sc=park.sunLight.shadow.camera; sc.left=-90; sc.right=90; sc.top=90; sc.bottom=-90; sc.near=10; sc.far=700;
+  park.sunLight.shadow.mapSize.set(2048,2048); park.sunLight.shadow.bias=-0.0004; S.add(park.sunLight); S.add(park.sunLight.target);
+  park.redLight=new THREE.PointLight(0xff2233,0,140,2); park.redLight.position.set(0,25,0); S.add(park.redLight);
+  // ήλιος: λάμψη + ακτίνες
+  park.sunGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, fog:false}));
+  park.sunRays=new THREE.Sprite(new THREE.SpriteMaterial({map:raysTex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, opacity:.85, fog:false}));
+  park.sunGlow.scale.setScalar(420); park.sunRays.scale.setScalar(900); S.add(park.sunGlow); S.add(park.sunRays);
+  // πάνελ: 12 σειρές × 28 τραπέζια, κλίση 30°, κοιτάνε νότια (+z)
+  const TILT=30*Math.PI/180, geo=new THREE.BoxGeometry(2.9,0.07,1.9);
+  const mat=new THREE.MeshPhysicalMaterial({ color:0xffffff, metalness:0.2, roughness:0.28, clearcoat:1, clearcoatRoughness:0.08, reflectivity:0.7 });   // γυάλινη επιφάνεια: λάμψη από τον ήλιο
+  const rows=[], tables=[]; for(let r=0;r<12;r++){ const z=-32+r*5.6; rows.push(z); for(let k=0;k<28;k++) tables.push([-45+k*3.2+1.5, z]); }
+  park.rows=rows;
+  park.panels=new THREE.InstancedMesh(geo,mat,tables.length); park.panels.castShadow=true; park.panels.receiveShadow=true;
+  const m4=new THREE.Matrix4(), q=new THREE.Quaternion().setFromEuler(new THREE.Euler(TILT,0,0)), v=new THREE.Vector3(), one=new THREE.Vector3(1,1,1);
+  tables.forEach(([x,z],i)=>{ m4.compose(v.set(x,1.55,z),q,one); park.panels.setMatrixAt(i,m4); park.panels.setColorAt(i,new THREE.Color(0x1B3F8F).convertSRGBToLinear()); });
+  S.add(park.panels);
+  // πλαίσια + κολώνες: σκελετός σειράς (δοκός) ως instanced
+  const legs=new THREE.InstancedMesh(new THREE.BoxGeometry(0.12,1.6,0.12),new THREE.MeshStandardMaterial({color:0x9aa3ad,metalness:.8,roughness:.4}),tables.length*2);
+  tables.forEach(([x,z],i)=>{ m4.makeTranslation(x-1.2,0.8,z+0.35); legs.setMatrixAt(i*2,m4); m4.makeTranslation(x+1.2,0.8,z+0.35); legs.setMatrixAt(i*2+1,m4); });
+  legs.castShadow=true; S.add(legs);
+  // υποσταθμός (λευκό container), φράχτης, κολόνες γραμμής
+  const house=new THREE.Mesh(new THREE.BoxGeometry(7,3,3),new THREE.MeshStandardMaterial({color:0xf1f3f5,roughness:.6})); house.position.set(52,1.5,4); house.castShadow=true; S.add(house); park.house=house;
+  const fenceMat=new THREE.LineBasicMaterial({color:0x9aa3ad,transparent:true,opacity:.7});
+  const fp=[[-56,-40],[56,-40],[56,38],[-56,38],[-56,-40]].map(([x,z])=>new THREE.Vector3(x,1.8,z));
+  S.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(fp),fenceMat));
+  const poleMat=new THREE.MeshStandardMaterial({color:0x6b737c,roughness:.7});
+  park.lineOut=[new THREE.Vector3(55.5,2.6,4)];
+  for(let k=0;k<6;k++){ const x=72+k*26; const pole=new THREE.Mesh(new THREE.CylinderGeometry(.25,.3,12,8),poleMat); pole.position.set(x,6,4); pole.castShadow=true; S.add(pole);
+    const arm=new THREE.Mesh(new THREE.BoxGeometry(.2,.2,4),poleMat); arm.position.set(x,11.4,4); S.add(arm); park.lineOut.push(new THREE.Vector3(x,11.2,4)); }
+  park.lineOut.push(new THREE.Vector3(420,11.2,4));
+  const cable=new THREE.CatmullRomCurve3(park.lineOut); S.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(cable.getPoints(120)),new THREE.LineBasicMaterial({color:0x30363d})));
+  // δέντρα (instanced): πλατύφυλλα + κυπαρίσσια
+  const crown=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),new THREE.MeshStandardMaterial({color:0x4C7A34,roughness:.95,flatShading:true}),180);
+  const cyp=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,7),new THREE.MeshStandardMaterial({color:0x2F5524,roughness:.95,flatShading:true}),70);
+  const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.18,.25,1,5),new THREE.MeshStandardMaterial({color:0x5b4430}),180);
+  let ci=0, yi=0;
+  for(let t=0;t<250;t++){ const x=-260+rnd()*520, z=-220+rnd()*420; if(Math.abs(x)<64&&z>-48&&z<44) continue; if(x>57&&x<70) continue;
+    if(z>40 && z<170 && x>-140 && x<120) continue;   // ζώνη κάμερας (νότια): κανένα δέντρο μπροστά στον φακό
+    if(CAM_SPOTS.some(([cx,cz])=>Math.hypot(x-cx,z-cz)<55)) continue;   // ούτε γύρω από καμία θέση κάμερας
+    if(rnd()<0.28 && yi<70){ const h=8+rnd()*5; m4.compose(v.set(x,h/2,z),new THREE.Quaternion(),new THREE.Vector3(1.3,h,1.3)); cyp.setMatrixAt(yi++,m4); }
+    else if(ci<180){ const s=2.2+rnd()*2.4; m4.compose(v.set(x,3+s*.6,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(),rnd(),0)),new THREE.Vector3(s*1.15,s*.9,s)); crown.setMatrixAt(ci,m4);
+      m4.compose(v.set(x,1.6,z),new THREE.Quaternion(),new THREE.Vector3(1,3.2,1)); trunk.setMatrixAt(ci,m4);
+      crown.setColorAt(ci,new THREE.Color().setHSL(0.24+rnd()*0.06,0.35+rnd()*0.2,0.30+rnd()*0.1).convertSRGBToLinear()); ci++; } }
+  crown.count=ci; trunk.count=ci; cyp.count=yi; [crown,cyp,trunk].forEach(o=>{o.castShadow=true; S.add(o);});
+  S.fog=new THREE.Fog(0xb8c9da,350,2200);
+  // ΣΥΝΝΕΦΑ: μαλακά sprites (παραγόμενη υφή), αργή κίνηση, χρώμα από την ώρα της μέρας
+  const cloudTex=canvasTex(256,(g,sz)=>{ for(let k=0;k<26;k++){ const x=sz*(0.2+rnd()*0.6), y=sz*(0.38+rnd()*0.3), r=sz*(0.08+rnd()*0.16);
+      const gr=g.createRadialGradient(x,y,0,x,y,r); gr.addColorStop(0,'rgba(255,255,255,.55)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(0,0,sz,sz); } });
+  park.clouds=[]; for(let k=0;k<34;k++){ const m=new THREE.SpriteMaterial({map:cloudTex,transparent:true,depthWrite:false,opacity:.8,fog:false});
+    const c=new THREE.Sprite(m); const s=180+rnd()*260; c.scale.set(s,s*0.42,1);
+    c.position.set(-1100+rnd()*2200,170+rnd()*170,-1300+rnd()*1500); S.add(c); park.clouds.push(c); }
+  /* ΧΩΡΙΣ environment map: το PMREM της r128 θέλει render targets κινητής υποδιαστολής· όπου λείπουν
+     (κάποιες GPU/κινητά) όλες οι φωτιζόμενες επιφάνειες βγαίνουν ΜΑΥΡΕΣ. Ο ρεαλισμός των πάνελ
+     έρχεται από το υλικό (ανακλαστικότητα + γυαλάδα), που δουλεύει παντού. */
+  // ροή ενέργειας: σωματίδια σε διαδρομές σειρά → υποσταθμός → γραμμή
+  park.paths=rows.map(z=>{ const head=[new THREE.Vector3(45,1.3,z),new THREE.Vector3(50,0.7,z),new THREE.Vector3(50,0.7,4),new THREE.Vector3(52,1.6,4)];
+    const c=new THREE.CatmullRomCurve3([...head,...park.lineOut],false,'catmullrom',0.05);
+    let d=0; for(let i=1;i<head.length;i++) d+=head[i].distanceTo(head[i-1]);
+    c.block=d/c.getLength();      // κλάσμα διαδρομής ως τον υποσταθμό: εκεί «σβήνει» η ενέργεια που δεν βγήκε
+    return c; });
+  const NP=1600, pg=new THREE.BufferGeometry(); park.pPos=new Float32Array(NP*3); park.pCol=new Float32Array(NP*3);
+  pg.setAttribute('position',new THREE.BufferAttribute(park.pPos,3)); pg.setAttribute('color',new THREE.BufferAttribute(park.pCol,3));
+  park.flow=new THREE.Points(pg,new THREE.PointsMaterial({size:1.5,map:dotTex,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  park.flow.frustumCulled=false; S.add(park.flow); park.parts=[]; park.NP=NP;
+})();
+const PANEL_BLUE=new THREE.Color(0x1B3F8F).convertSRGBToLinear(), PANEL_RED=new THREE.Color(0xA81C2C).convertSRGBToLinear(), tmpC=new THREE.Color();
+let lastStopState=null;
+function updatePark(h,dt,clock){
+  const s=sunAt(h), el=s.el, dir=s.dir;
+  const day=clamp((el*180/Math.PI+4)/14,0,1), dusk=h>12?clamp((8-el*180/Math.PI)/10,0,1)*day:clamp((6-el*180/Math.PI)/10,0,1)*day*0.6;
+  park.skyU.uSun.value.copy(dir); park.skyU.uDay.value=day; park.skyU.uDusk.value=dusk;
+  park.stars.material.opacity=clamp(1-day*1.6,0,1);
+  const sp=dir.clone().multiplyScalar(1800); park.sunGlow.position.copy(sp); park.sunRays.position.copy(sp);
+  park.sunRays.material.rotation=clock*0.04; park.sunGlow.visible=park.sunRays.visible=el>-0.05;
+  park.sunLight.position.copy(dir.clone().multiplyScalar(300)); park.sunLight.intensity=1.7*clamp(el*180/Math.PI/10,0,1);
+  park.sunLight.color.setHSL(0.09,0.9,lerp(0.62,0.9,clamp(el*180/Math.PI/25,0,1)));
+  park.hemi.intensity=0.1+0.38*day;
+  // σύννεφα: λευκά τη μέρα, πορτοκαλί–ροζ στο σούρουπο, σκούρα τη νύχτα· αργή πορεία ανατολικά
+  for(const c of park.clouds){ c.position.x+=dt*6; if(c.position.x>1200) c.position.x-=2400;
+    c.material.color.setRGB(lerp(0.12,1,day)*(1-dusk*0.05)+dusk*0.15, lerp(0.13,1,day)-dusk*0.22, lerp(0.2,1,day)-dusk*0.38); c.material.opacity=0.35+0.5*day; }
+  park.scene.fog.color.setRGB(lerp(0.04,0.72,day)*(1-dusk*.2)+dusk*.25,lerp(0.05,0.82,day)-dusk*.15,lerp(0.12,0.92,day)-dusk*.35);
+  renderer.toneMappingExposure=lerp(0.7,1.0,day);
+  // πάνελ: κόκκινα όσο κρατά η στάση
+  const r=rowAt(h), stopped=isStop(r);
+  const pulse=0.5+0.5*Math.sin(clock*4);
+  if(stopped || lastStopState!==stopped){
+    tmpC.copy(PANEL_BLUE); if(stopped) tmpC.lerp(PANEL_RED,0.84+0.16*pulse);   // σχεδόν καθαρό κόκκινο: μισή ανάμειξη με το μπλε βγάζει μοβ
+    for(let i=0;i<park.panels.count;i++) park.panels.setColorAt(i,tmpC);
+    park.panels.instanceColor.needsUpdate=true; lastStopState=stopped;
+  }
+  park.redLight.intensity=stopped?(1.2+1.4*pulse)*day:0;
+  // σωματίδια ενέργειας
+  if(r && dt>0){ const made=r[1]/380, ghost=Math.max(0,r[2]-r[1])/380;
+    for(const [k,g] of [[made,false],[ghost,true]]){ let n=k*260*dt; while(n>0&&park.parts.length<park.NP){ if(Math.random()<n) park.parts.push({p:park.paths[(Math.random()*park.paths.length)|0],s:Math.random()*0.01,v:0.035+Math.random()*0.02,g}); n-=1; } } }
+  for(let i=park.parts.length-1;i>=0;i--){ const q=park.parts[i]; q.s+=q.v*(q.g?0.35:1)*dt; if(q.s>=(q.g?q.p.block:1)) park.parts.splice(i,1); }
+  const P=park.pPos, C=park.pCol; const tv=new THREE.Vector3();
+  for(let i=0;i<park.NP;i++){
+    const q=park.parts[i];
+    if(!q){ P[i*3+1]=-999; continue; }
+    q.p.getPointAt(Math.min(1,q.s),tv); P[i*3]=tv.x; P[i*3+1]=tv.y; P[i*3+2]=tv.z;
+    if(q.g){ const a=1-q.s/q.p.block; C[i*3]=1*a; C[i*3+1]=0.15*a; C[i*3+2]=0.2*a; } else { C[i*3]=1; C[i*3+1]=0.72; C[i*3+2]=0.2; }
+  }
+  park.flow.geometry.attributes.position.needsUpdate=true; park.flow.geometry.attributes.color.needsUpdate=true;
+  return { r, stopped, el };
+}
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   4. ΣΚΗΝΗ ΔΙΑΣΤΗΜΑΤΟΣ — Γη, δορυφόρος, καταρράκτης, νομίσματα, αριθμομηχανή, φινάλε
+   ═════════════════════════════════════════════════════════════════════════════ */
+const space={ scene:new THREE.Scene() };
+(function buildSpace(){
+  const S=space.scene; S.background=new THREE.Color(0x02040a);
+  space.stars=makeStars(4000,1800,5); S.add(space.stars);
+  space.sunGroup=new THREE.Group();
+  const sg=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending})); sg.scale.setScalar(520);
+  space.sunRays=new THREE.Sprite(new THREE.SpriteMaterial({map:raysTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.38})); space.sunRays.scale.setScalar(1050);
+  space.sunGroup.add(sg,space.sunRays); space.sunGroup.visible=false; S.add(space.sunGroup);
+  S.add(new THREE.AmbientLight(0x6070a0,0.45)); const key=new THREE.DirectionalLight(0xffffff,1.6); key.position.set(80,60,120); S.add(key);
+  space.key=key;
+  // ΓΗ από κουκκίδες (σφαίρα Fibonacci) + ατμόσφαιρα
+  const R=40, N=9000, gp=new Float32Array(N*3), gc=new Float32Array(N*3);
+  for(let i=0;i<N;i++){ const y=1-2*(i+0.5)/N, r=Math.sqrt(1-y*y), th=i*2.399963; const x=Math.cos(th)*r, z=Math.sin(th)*r;
+    const lat=Math.asin(y)*180/Math.PI, lon=Math.atan2(z,x)*180/Math.PI;
+    // «στεριά»: κατά προσέγγιση με θόρυβο — αισθητική, όχι χάρτης· η Ελλάδα σημειώνεται χωριστά
+    const land=vnoise(lon/16+40,lat/16+40)*0.7+vnoise(lon/6,lat/6)*0.3>0.5;
+    gp[i*3]=x*R; gp[i*3+1]=y*R; gp[i*3+2]=z*R; const cc=land?[0.62,0.86,1]:[0.05,0.09,0.2]; gc[i*3]=cc[0]; gc[i*3+1]=cc[1]; gc[i*3+2]=cc[2]; }
+  const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(gp,3)); geo.setAttribute('color',new THREE.BufferAttribute(gc,3));
+  space.globe=new THREE.Group();
+  space.globe.add(new THREE.Points(geo,new THREE.PointsMaterial({size:0.9,map:dotTex,vertexColors:true,transparent:true,depthWrite:false})));
+  space.globe.add(new THREE.Mesh(new THREE.SphereGeometry(R*0.985,48,32),new THREE.MeshBasicMaterial({color:0x020614})));
+  const atm=new THREE.Mesh(new THREE.SphereGeometry(R*1.18,48,32),new THREE.ShaderMaterial({ transparent:true, side:THREE.BackSide, depthWrite:false, blending:THREE.AdditiveBlending,
+    vertexShader:`varying vec3 vN; void main(){ vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader:`varying vec3 vN; void main(){ float i=pow(0.72-dot(vN,vec3(0,0,1.)),3.); gl_FragColor=vec4(.3,.6,1.,1.)*i; }` }));
+  space.globe.add(atm);
+  // Καρδίτσα: 39.21°Β, 22.26°Α
+  const la=LAT*Math.PI/180, lo=LON*Math.PI/180; const gpos=new THREE.Vector3(Math.cos(la)*Math.cos(lo),Math.sin(la),Math.cos(la)*Math.sin(lo)).multiplyScalar(R*1.01);
+  space.target=gpos;
+  const pin=new THREE.Mesh(new THREE.SphereGeometry(0.9,16,12),new THREE.MeshBasicMaterial({color:0xffb52e})); pin.position.copy(gpos); space.globe.add(pin);
+  space.ring=new THREE.Mesh(new THREE.RingGeometry(1.4,1.8,40),new THREE.MeshBasicMaterial({color:0xffb52e,transparent:true,side:THREE.DoubleSide}));
+  space.ring.position.copy(gpos); space.ring.lookAt(gpos.clone().multiplyScalar(2)); space.globe.add(space.ring);
+  // δορυφόρος
+  const sat=new THREE.Group(); const body=new THREE.Mesh(new THREE.BoxGeometry(2,2,3),new THREE.MeshStandardMaterial({color:0xd9c27a,metalness:.9,roughness:.3}));
+  const wingM=new THREE.MeshStandardMaterial({color:0x1b3f8f,metalness:.6,roughness:.25,emissive:0x0a1a40});
+  const w1=new THREE.Mesh(new THREE.BoxGeometry(8,0.1,2.2),wingM); w1.position.x=5; const w2=w1.clone(); w2.position.x=-5; sat.add(body,w1,w2);
+  space.sat=sat; space.globe.add(sat);
+  space.beam=new THREE.Mesh(new THREE.CylinderGeometry(0.15,2.2,1,24,1,true),new THREE.MeshBasicMaterial({color:0xffd27a,transparent:true,opacity:.35,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,depthWrite:false}));
+  space.globe.add(space.beam);
+  space.globeY=-lo-Math.PI/2+0.25; space.globe.rotation.y=space.globeY; space.globe.rotation.x=0.45; S.add(space.globe);
+  // ΝΟΜΙΣΜΑΤΑ (instanced) για την ανατροπή των αρνητικών τιμών
+  const coinG=new THREE.CylinderGeometry(1,1,0.16,28); coinG.rotateX(Math.PI/2);
+  space.coins=new THREE.InstancedMesh(coinG,new THREE.MeshStandardMaterial({color:0xffffff,metalness:.55,roughness:.32}),420);   // χρώμα ανά νόμισμα: χρυσό → γκρι όταν «παγώσει»
+  space.coinData=[]; for(let i=0;i<420;i++) space.coinData.push({x:(rnd()-0.5)*70,y:30+rnd()*120,z:(rnd()-0.5)*40,vy:6+rnd()*8,rx:rnd()*6,ry:rnd()*6,frozen:false,col:1});
+  space.coins.visible=false; S.add(space.coins);
+  // ΜΙΝΙ ΠΑΡΚΟ για την αριθμομηχανή: πλήθος τραπεζιών ∝ kWp
+  space.mini=new THREE.InstancedMesh(new THREE.BoxGeometry(2.6,0.08,1.6),new THREE.MeshStandardMaterial({color:0x2a58b8,metalness:.6,roughness:.2,emissive:0x0a1f55}),2400);
+  space.mini.visible=false; space.mini.position.x=innerWidth>760?34:0; S.add(space.mini);   // δεξιά από την αριθμομηχανή
+  // ΕΝΑ ΠΑΝΕΛ (σκηνή ειλικρίνειας)
+  const cellTex=canvasTex(512,(g,sz)=>{ g.fillStyle='#0f2a66'; g.fillRect(0,0,sz,sz); g.strokeStyle='rgba(210,225,245,.55)'; g.lineWidth=3;
+    for(let k=1;k<6;k++){ g.beginPath(); g.moveTo(k*sz/6,0); g.lineTo(k*sz/6,sz); g.stroke(); } for(let k=1;k<10;k++){ g.beginPath(); g.moveTo(0,k*sz/10); g.lineTo(sz,k*sz/10); g.stroke(); }
+    const gr=g.createLinearGradient(0,0,sz,sz); gr.addColorStop(0,'rgba(150,200,255,.25)'); gr.addColorStop(.5,'rgba(150,200,255,0)'); g.fillStyle=gr; g.fillRect(0,0,sz,sz); });
+  space.solo=new THREE.Mesh(new THREE.BoxGeometry(14,0.4,9),new THREE.MeshStandardMaterial({color:0xffffff,map:cellTex,metalness:.6,roughness:.2,emissive:0x061433}));
+  space.solo.position.y=7;
+  const frame=new THREE.LineSegments(new THREE.EdgesGeometry(space.solo.geometry),new THREE.LineBasicMaterial({color:0xcfd8e3})); space.solo.add(frame);
+  space.solo.visible=false; S.add(space.solo);
+  // υπερδιάστημα: γραμμές που τρέχουν προς την κάμερα
+  const NS=900, sp=new Float32Array(NS*6); space.warp=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xbfd4ff,transparent:true,opacity:.0}));
+  space.warpData=[]; for(let i=0;i<NS;i++) space.warpData.push({x:(rnd()-0.5)*300,y:(rnd()-0.5)*200,z:-rnd()*900});
+  space.warp.geometry.setAttribute('position',new THREE.BufferAttribute(sp,3)); space.warp.frustumCulled=false; space.warp.visible=false; S.add(space.warp);
+})();
+function buildFinal(){ // ΦΙΝΑΛΕ: σωματίδια που σχηματίζουν το «VoltGaia» — μία φορά, με φορτωμένη γραμματοσειρά
+  if(space.final) return;
+  const tc=document.createElement('canvas'); tc.width=1024; tc.height=256; const tg=tc.getContext('2d');
+  tg.fillStyle='#fff'; tg.font='900 170px Inter, Arial Black, sans-serif'; tg.textAlign='center'; tg.textBaseline='middle'; tg.fillText('VoltGaia',512,128);
+  const img=tg.getImageData(0,0,1024,256).data, targets=[];
+  for(let y=0;y<256;y+=3) for(let x=0;x<1024;x+=3) if(img[(y*1024+x)*4+3]>128) targets.push([(x-512)*0.08,(128-y)*0.08+13,0]);   // +13: πάνω από το σύνθημα
+  const NF=targets.length, fp=new Float32Array(NF*3), fc=new Float32Array(NF*3); space.fStart=[]; space.fTarget=targets;
+  for(let i=0;i<NF;i++){ const u=rnd()*2-1, th=rnd()*Math.PI*2, r=60+rnd()*140, s=Math.sqrt(1-u*u); space.fStart.push([r*s*Math.cos(th),r*u,r*s*Math.sin(th)]);
+    const gold=targets[i][0]<-11; fc.set(gold?[1,.72,.22]:[.85,.92,1],i*3); }
+  const fg=new THREE.BufferGeometry(); fg.setAttribute('position',new THREE.BufferAttribute(fp,3)); fg.setAttribute('color',new THREE.BufferAttribute(fc,3));
+  space.final=new THREE.Points(fg,new THREE.PointsMaterial({size:0.7,map:dotTex,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  space.final.visible=false; space.final.frustumCulled=false; space.scene.add(space.final); space.fPos=fp;
+}
+function setMini(kwp){ // ~1 τραπέζι ανά 2 kWp, σε τετράγωνο πλέγμα
+  const n=Math.min(2400,Math.round(kwp/2)), cols=Math.ceil(Math.sqrt(n*1.8)), m4=new THREE.Matrix4(), q=new THREE.Quaternion().setFromEuler(new THREE.Euler(.5,0,0));
+  for(let i=0;i<n;i++){ const c=i%cols, r=Math.floor(i/cols); m4.compose(new THREE.Vector3((c-cols/2)*2.9,0,(r-n/cols/2)*2.2),q,new THREE.Vector3(1,1,1)); space.mini.setMatrixAt(i,m4); }
+  space.mini.count=n; space.mini.instanceMatrix.needsUpdate=true; space.miniSpan=Math.max(cols*2.9,n/cols*2.2);
+}
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   4β. ΤΡΙΑ ΚΙΝΗΜΑΤΟΓΡΑΦΙΚΑ ΣΚΗΝΙΚΑ — χτίζονται την πρώτη φορά που χρειάζονται
+       (ώστε η γραμματοσειρά Inter να έχει φορτώσει για τις ετικέτες)
+       ΚΕΝΟ: η ενέργεια που επέτρεπε ο ήλιος και δεν βγήκε, εξατμίζεται σε σπίθες
+       ΤΡΟΧΙΕΣ: η απώλεια ως πυρήνας, οι αιτίες ως φεγγάρια ανάλογα με τα ευρώ τους
+       ΑΓΩΓΟΣ: πάρκο → αναφορά FusionSolar → κινητό, με πακέτα δεδομένων στη ροή
+   ═════════════════════════════════════════════════════════════════════════════ */
+// Ετικέτα κειμένου ως υφή· lines: [κείμενο, font, χρώμα, y]
+function labelTex(lines,w=512,h=256){
+  const c=document.createElement('canvas'); c.width=w; c.height=h; const g=c.getContext('2d');
+  g.textAlign='center'; g.textBaseline='middle'; g.shadowColor='rgba(0,0,0,.65)'; g.shadowBlur=14;
+  lines.forEach(([txt,font,color,y])=>{ g.font=font; const mw=g.measureText(txt).width, max=w*0.94;
+    if(mw>max) g.font=font.replace(/(\d+(?:\.\d+)?)px/,(_,n)=>(n*max/mw).toFixed(1)+'px');   // μικραίνει, δεν κόβεται
+    g.fillStyle=color; g.fillText(txt,w/2,y); });
+  const t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; t.anisotropy=4; return t;
+}
+function labelSprite(lines,width,w=512,h=256){
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:labelTex(lines,w,h),transparent:true,depthWrite:false,depthTest:false}));
+  s.scale.set(width,width*h/w,1); s.renderOrder=5; return s;
+}
+const glowSprite=(col,scale,op=.6)=>{ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:col,transparent:true,opacity:op,depthWrite:false,blending:THREE.AdditiveBlending})); s.scale.setScalar(scale); return s; };
+const hex=c=>'#'+new THREE.Color(c).getHexString();
+
+/* ── 1. ΤΟ ΚΟΚΚΙΝΟ ΚΕΝΟ ──────────────────────────────────────────────────────
+   Άξονας x = ώρα (08:00–19:00), ύψος = kWh της ώρας. Ομαλή μετάβαση ανάμεσα στα
+   κέντρα των ωρών (smoothstep), ώστε μοντέλο και παραγωγή να έχουν ΙΔΙΑ x. */
+const GAPX=h=>lerp(-60,60,(h-8)/11), GAPY=k=>k/365*34;
+const knots=idx=>[[8,0],...DAY.map(r=>[r[0]+0.5,r[idx]]),[19,0]];
+function valAt(kn,h){ for(let i=0;i<kn.length-1;i++){ const [h0,v0]=kn[i],[h1,v1]=kn[i+1]; if(h>=h0&&h<=h1) return lerp(v0,v1,smooth((h-h0)/(h1-h0))); } return 0; }
+function strip(xs,bottom,top,z){ // τρίγωνα ανάμεσα σε δύο προφίλ, στο επίπεδο z
+  const p=[]; for(let i=0;i<xs.length-1;i++){ const a=xs[i], b=xs[i+1];
+    p.push(a,bottom[i],z, b,bottom[i+1],z, a,top[i],z,  a,top[i],z, b,bottom[i+1],z, b,top[i+1],z); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(p,3)); return g;
+}
+function buildGap(){
+  if(space.gapViz) return;
+  const G=new THREE.Group(), N=320, KM=knots(2), KR=knots(1);
+  const hs=[...Array(N+1)].map((_,i)=>8+11*i/N), xs=hs.map(GAPX), ym=hs.map(h=>GAPY(valAt(KM,h))), yr=hs.map(h=>GAPY(valAt(KR,h))), y0=hs.map(()=>0);
+  const add=(geo,col,op,blend=THREE.AdditiveBlending)=>{ const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,side:THREE.DoubleSide,depthWrite:false,blending:blend})); G.add(m); return m; };
+  space.gapModel=add(strip(xs,y0,ym,-2.5),0x2f7bff,0.16);          // τι επέτρεπε ο ήλιος (μοντέλο)
+  space.gapReal=add(strip(xs,y0,yr,2.5),0xffb52e,0.55);            // τι έβγαλε το πάρκο
+  space.gapFill=add(strip(xs,yr,ym,0),0xff2d48,0.32);              // το κενό
+  const tube=(ys,z,col,r)=>{ const c=new THREE.CatmullRomCurve3(xs.map((x,i)=>new THREE.Vector3(x,ys[i],z)));
+    const m=new THREE.Mesh(new THREE.TubeGeometry(c,N,r,6,false),new THREE.MeshBasicMaterial({color:col})); G.add(m); return m; };
+  space.gapTopM=tube(ym,-2.5,0x7cc4ff,0.32); space.gapTopR=tube(yr,2.5,0xffd27a,0.36);
+  const grid=new THREE.GridHelper(200,40,0x3e6bd6,0x16264a); grid.material.transparent=true; grid.material.opacity=0.55; grid.material.depthWrite=false; G.add(grid);
+  // σάρωση: λεπτό κάθετο φως που περνά τη μέρα
+  space.gapScan=new THREE.Mesh(new THREE.PlaneGeometry(0.7,48),new THREE.MeshBasicMaterial({color:0xcfe6ff,transparent:true,opacity:0.55,depthWrite:false,blending:THREE.AdditiveBlending}));
+  space.gapScan.position.set(GAPX(8),24,0); G.add(space.gapScan);
+  // ώρες κάτω από τον άξονα + δύο μεγάλες ετικέτες
+  for(let h=8;h<=18;h+=2){ const l=labelSprite([[String(h).padStart(2,'0')+':00','700 64px JetBrains Mono, monospace','#9fb0cf',128]],9); l.position.set(GAPX(h),-2.6,8); G.add(l); }
+  const lm=labelSprite([['2.334 kWh','800 88px JetBrains Mono, monospace','#8fd0ff',100],['τι επέτρεπε ο ήλιος · μοντέλο','600 40px Inter, sans-serif','#9fb4d8',175]],24);
+  lm.position.set(GAPX(16.4),GAPY(330)+5,-2.5); G.add(lm);
+  const lr=labelSprite([['419 kWh','800 88px JetBrains Mono, monospace','#ffd27a',100],['τι έβγαλε το πάρκο','600 40px Inter, sans-serif','#ffcf85',175]],20);
+  lr.position.set(GAPX(9.3),GAPY(190)+8,3); G.add(lr);
+  // σπίθες: ενέργεια που «εξατμίζεται» από το κενό
+  const NE=1400, ep=new Float32Array(NE*3), ec=new Float32Array(NE*3); space.embers=[];
+  for(let i=0;i<NE;i++) space.embers.push({x:0,y:-99,z:0,vy:0,life:0,max:1});
+  const eg=new THREE.BufferGeometry(); eg.setAttribute('position',new THREE.BufferAttribute(ep,3)); eg.setAttribute('color',new THREE.BufferAttribute(ec,3));
+  space.emberPts=new THREE.Points(eg,new THREE.PointsMaterial({size:0.9,map:dotTex,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+  space.emberPts.frustumCulled=false; G.add(space.emberPts);
+  space.gapData={hs,xs,ym,yr};
+  G.visible=false; space.scene.add(G); space.gapViz=G;
+}
+function updateGap(dt,t){
+  const G=space.gapViz, D=space.gapData;
+  G.rotation.y=Math.sin(clock*0.12)*0.16;
+  const scanH=8+11*clamp((t-1.2)/5.5,0,1);              // σάρωση 08:00 → 19:00 σε 5,5″
+  space.gapScan.position.x=GAPX(scanH); space.gapScan.material.opacity=scanH<19?0.55:0.0;
+  const el=document.getElementById('gapEur'); if(el) el.textContent=nf(totalsAt(scanH).lost*PRICE);
+  // νέες σπίθες μόνο όπου έχει ήδη περάσει η σάρωση και υπάρχει κενό
+  let spawn=dt*520;
+  for(const e of space.embers){
+    if(e.life>0){ e.life-=dt; e.y+=e.vy*dt; e.x+=Math.sin((e.y+e.z)*0.7)*dt*1.2; continue; }
+    if(spawn<=0) continue;
+    const i=(Math.random()*D.hs.length)|0; if(D.hs[i]>scanH) continue; const gap=D.ym[i]-D.yr[i]; if(gap<1) continue;
+    e.x=D.xs[i]; e.y=D.yr[i]+Math.random()*gap; e.z=(Math.random()-0.5)*4; e.vy=2+Math.random()*6; e.max=e.life=1.2+Math.random()*1.8; spawn--;
+  }
+  const P=space.emberPts.geometry.attributes.position.array, C=space.emberPts.geometry.attributes.color.array;
+  space.embers.forEach((e,i)=>{ const a=e.life>0?clamp(e.life/e.max,0,1):0; P[i*3]=e.x; P[i*3+1]=e.life>0?e.y:-99; P[i*3+2]=e.z;
+    C[i*3]=a; C[i*3+1]=0.32*a*a; C[i*3+2]=0.18*a*a; });
+  space.emberPts.geometry.attributes.position.needsUpdate=true; space.emberPts.geometry.attributes.color.needsUpdate=true;
+  space.gapFill.material.opacity=0.24+0.1*Math.sin(clock*3);
+}
+
+/* ── 2. ΤΡΟΧΙΕΣ ΑΙΤΙΩΝ ──────────────────────────────────────────────────────
+   Πραγματικό πάρκο 17/08–20/10/2026, ευρώ μετά τις ώρες χωρίς αμοιβή (μοντέλο).
+   73 + 6 + 79 + 339 = 497 € (ο πυρήνας). Ο «Καιρός» δεν χρεώνεται: φάντασμα. */
+const CAUSES=[
+  {k:'Καιρός', eur:0, col:0x8fa3c0, ghost:true, act:'Τίποτα. Απλώς τεκμηριώνεται, με την ακτινοβολία του δορυφόρου. Δεν χρεώνεται ως απώλεια.'},
+  {k:'Περικοπή δικτύου', eur:73, col:0xff9f1c, act:'Ρωτάς τον διαχειριστή δικτύου αν υπήρχε εντολή. Τεκμήριο ώρα-ώρα για τράπεζα ή σύλλογο.'},
+  {k:'Βλάβη', eur:6, col:0xff4d5e, act:'Το συζητάς με την εταιρεία συντήρησης — αξίωση μόνο αν υπάρχει εγγύηση διαθεσιμότητας και το δηλώσεις εσύ.'},
+  {k:'Ρύπανση', eur:79, col:0xe8c547, act:'Προγραμματίζεις καθαρισμό — όταν το κόστος του βγαίνει μικρότερο από ό,τι χάνεις.'},
+  {k:'Άγνωστο', eur:339, col:0x9fb0d6, act:'Μένει άγνωστο. Δεν στηρίζει αξίωση. Δεν μαντεύουμε.'},
+];
+function buildOrbit(){
+  if(space.orbWrap) return;
+  const wrap=new THREE.Group(), O=new THREE.Group(); O.rotation.x=0.42; wrap.add(O);
+  // πυρήνας: κόκκινη σφαίρα + κέλυφος + λάμψη
+  space.core=new THREE.Mesh(new THREE.SphereGeometry(4.4,40,28),new THREE.MeshBasicMaterial({color:0xff2d48}));
+  space.shell=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(7,1)),new THREE.LineBasicMaterial({color:0xff7a88,transparent:true,opacity:0.5}));
+  O.add(space.core,space.shell,glowSprite(0xff3344,42,0.75));
+  const total=CAUSES.reduce((a,c)=>a+c.eur,0);
+  const cl=labelSprite([['−'+total+' €','900 120px Inter, sans-serif','#ff5a6a',110],['χάθηκαν · 17/08–20/10 · μοντέλο','600 36px Inter, sans-serif','#c3cee4',200]],44,768,256);
+  cl.position.set(0,31,0); wrap.add(cl);   // πάνω από όλες τις τροχιές: κανένα φεγγάρι δεν περνά από μπροστά της
+  space.moons=[]; space.rings=[];
+  CAUSES.forEach((c,i)=>{
+    const r=15+i*6.6, size=c.ghost?2.4:1.6+Math.sqrt(c.eur)*0.33;
+    const mat=new THREE.MeshStandardMaterial({color:c.col,emissive:c.col,emissiveIntensity:c.ghost?0.12:0.4,roughness:0.35,metalness:0.25,transparent:!!c.ghost,opacity:c.ghost?0.3:1});
+    const m=new THREE.Mesh(new THREE.SphereGeometry(size,36,24),mat); m.userData={...c,r,size,a0:i*1.37+0.4,speed:0.9/Math.sqrt(r)};
+    if(c.ghost) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(size*1.02,1)),new THREE.LineBasicMaterial({color:c.col,transparent:true,opacity:0.6})));
+    m.add(glowSprite(c.col,size*5.5,c.ghost?0.25:0.55));
+    const lab=labelSprite([[c.k,'800 54px Inter, sans-serif','#E8EEF8',95],[c.ghost?'0 €':'−'+c.eur+' €','800 64px JetBrains Mono, monospace',hex(c.col),175]],34,1024,256);
+    lab.position.set(0,size+3.4,0); m.add(lab);
+    const ringPts=[...Array(129)].map((_,k)=>new THREE.Vector3(Math.cos(k/128*Math.PI*2)*r,0,Math.sin(k/128*Math.PI*2)*r));
+    const ring=new THREE.Line(new THREE.BufferGeometry().setFromPoints(ringPts),new THREE.LineBasicMaterial({color:c.col,transparent:true,opacity:0.22}));
+    O.add(ring,m); space.moons.push(m); space.rings.push(ring);
+  });
+  space.selMoon=4; wrap.visible=false; space.scene.add(wrap); space.orbWrap=wrap; space.orbTilt=O;
+}
+function updateOrbit(dt,t){
+  const grow=1-Math.pow(1-clamp(t/1.6,0,1),3);           // είσοδος: το σύστημα «ανοίγει»
+  space.orbTilt.scale.setScalar(0.2+0.8*grow);
+  space.core.scale.setScalar(1+0.06*Math.sin(clock*3)); space.shell.rotation.y+=dt*0.25; space.shell.rotation.x+=dt*0.11;
+  space.moons.forEach((m,i)=>{ const d=m.userData, a=d.a0+clock*d.speed; m.position.set(Math.cos(a)*d.r,0,Math.sin(a)*d.r);
+    const sel=i===space.selMoon; m.scale.setScalar(sel?1.18+0.05*Math.sin(clock*4):1); m.rotation.y+=dt*0.4;
+    space.rings[i].material.opacity=sel?0.75:0.2; });
+}
+
+/* ── 3. Ο ΑΓΩΓΟΣ ΤΩΝ ΤΡΙΩΝ ΒΗΜΑΤΩΝ ──────────────────────────────────────────── */
+function phoneTex(){ // η πραγματική πρωινή ειδοποίηση της 10/10 (μοντέλο)
+  const c=document.createElement('canvas'); c.width=512; c.height=1024; const g=c.getContext('2d');
+  const bg=g.createLinearGradient(0,0,0,1024); bg.addColorStop(0,'#0b1428'); bg.addColorStop(1,'#060a14'); g.fillStyle=bg; g.fillRect(0,0,512,1024);
+  g.fillStyle='#FFB52E'; g.font='700 30px JetBrains Mono, monospace'; g.fillText('VOLTGAIA · ΧΘΕΣ 10/10',44,110);
+  g.fillStyle='#E8EEF8'; g.font='900 64px Inter, sans-serif'; g.fillText('419 kWh',44,220);
+  g.fillStyle='#9AA9C4'; g.font='500 30px Inter, sans-serif'; g.fillText('18% του μοντέλου (2.334)',44,268);
+  g.fillStyle='#FF4D5E'; g.font='900 150px Inter, sans-serif'; g.fillText('−€132',36,450);
+  g.fillStyle='#C9D4E8'; g.font='500 32px Inter, sans-serif';
+  ['Από τις 11:00 ο ήλιος ήταν','εκεί, αλλά η παραγωγή','σταμάτησε.'].forEach((l,i)=>g.fillText(l,44,540+i*44));
+  DAY.forEach((r,i)=>{ const x=44+i*39, hm=r[2]/365*220, hr=r[1]/365*220;
+    g.fillStyle='rgba(79,163,255,.35)'; g.fillRect(x,900-hm,28,hm); g.fillStyle=isStop(r)?'#FF4D5E':'#FFB52E'; g.fillRect(x,900-Math.max(3,hr),28,Math.max(3,hr)); });
+  g.fillStyle='#7f93b8'; g.font='500 22px JetBrains Mono, monospace'; g.fillText('08          13          18',44,940);
+  const t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; return t;
+}
+function buildPipeline(){
+  if(space.pipe) return;
+  const P=new THREE.Group(), holo=(col,op)=>new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,depthWrite:false,blending:THREE.AdditiveBlending});
+  const edges=(geo,col,op=0.9)=>new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:col,transparent:true,opacity:op}));
+  const base=col=>{ const g=new THREE.Group(); [7.2,9.4].forEach((r,k)=>{ const ring=new THREE.Mesh(new THREE.RingGeometry(r,r+0.35,72),holo(col,k?0.25:0.6)); ring.rotation.x=-Math.PI/2; g.add(ring); }); g.position.y=-8; return g; };
+  // 1 · ολόγραμμα πάρκου
+  const s1=new THREE.Group(); s1.add(base(0x4fa3ff));
+  const pg=new THREE.BoxGeometry(2.7,0.12,2.1), pm=new THREE.MeshStandardMaterial({color:0x2a5bd0,emissive:0x1f4fc0,emissiveIntensity:0.9,metalness:0.4,roughness:0.3});
+  const pe=new THREE.EdgesGeometry(pg), pl=new THREE.LineBasicMaterial({color:0x9fd0ff,transparent:true,opacity:0.8});
+  for(let r=0;r<3;r++) for(let k=0;k<4;k++){ const p=new THREE.Mesh(pg,pm); p.add(new THREE.LineSegments(pe,pl));
+    p.position.set(-4.5+k*3,-5.6+r*2.6,-2+r*1.2); p.rotation.x=1.0; s1.add(p); }
+  // 2 · ο φάκελος της αναφοράς (ολόγραμμα)
+  const s2=new THREE.Group(); s2.add(base(0xffb52e));
+  const env=new THREE.Mesh(new THREE.BoxGeometry(11,7,0.3),holo(0xffb52e,0.12)); s2.add(env,edges(new THREE.BoxGeometry(11,7,0.3),0xffd27a));
+  const flap=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-5.5,3.5,0.2),new THREE.Vector3(0,-0.6,0.2),new THREE.Vector3(5.5,3.5,0.2)]),new THREE.LineBasicMaterial({color:0xffd27a}));
+  s2.add(flap, labelSprite([['xlsx · FusionSolar','700 44px JetBrains Mono, monospace','#ffd27a',128]],11));
+  s2.children[s2.children.length-1].position.set(0,-2.2,0.4);
+  // 3 · το κινητό με την πρωινή ειδοποίηση
+  const s3=new THREE.Group(); s3.add(base(0xff4d5e));
+  const body=new THREE.Mesh(new THREE.BoxGeometry(8.4,16.6,0.8),new THREE.MeshStandardMaterial({color:0x0e1424,metalness:0.8,roughness:0.25}));
+  const scr=new THREE.Mesh(new THREE.PlaneGeometry(7.6,15.2),new THREE.MeshBasicMaterial({map:phoneTex()})); scr.position.z=0.42;
+  s3.add(body,scr,edges(new THREE.BoxGeometry(8.4,16.6,0.8),0x9fb0d6,0.45)); space.phoneScr=scr;
+  const st=[s1,s2,s3];
+  st.forEach((s,i)=>{ const num=labelSprite([[String(i+1),'900 200px Inter, sans-serif','#FFB52E',128]],9); num.position.set(0,13.5,0); s.add(num);
+    const cap=labelSprite([[['Το πάρκο σου','Η ημερήσια αναφορά','Κάθε πρωί, στο κινητό'][i],'800 52px Inter, sans-serif','#E8EEF8',100],
+      [['ισχύς · τιμή · θέση','σε μια δική σου διεύθυνση','πόσα ευρώ, και γιατί'][i],'500 36px Inter, sans-serif','#9AA9C4',170]],30,1024,256); cap.position.set(0,-12.5,0); s.add(cap); s.userData={num,cap}; P.add(s); });
+  space.stations=st;
+  // πακέτα δεδομένων που ταξιδεύουν στον αγωγό
+  space.packets=[...Array(9)].map(()=>{ const s=glowSprite(0xffd27a,3.2,0.95); P.add(s); return s; });
+  P.visible=false; space.scene.add(P); space.pipe=P; space.pipeLayout=null;
+}
+function layoutPipeline(portrait){
+  if(space.pipeLayout===portrait) return; space.pipeLayout=portrait;
+  const pos=portrait?[[0,27,0],[0,0,0],[0,-27,0]]:[[-38,0,0],[0,0,0],[38,0,0]];
+  space.stations.forEach((s,i)=>{ s.position.set(...pos[i]);   // κάθετα: ο αριθμός αριστερά, για να μη συγκρούεται με τη λεζάντα του από πάνω
+    s.userData.num.position.set(portrait?-10:0,portrait?1:13.5,0);
+    s.userData.num.scale.set(portrait?6.8:9,portrait?3.4:4.5,1); s.userData.cap.position.set(0,portrait?-12:-12.5,0); });
+  const [a,b,c]=pos.map(p=>new THREE.Vector3(...p)), lift=portrait?new THREE.Vector3(9,0,6):new THREE.Vector3(0,6,6);
+  space.pipeCurve=new THREE.CatmullRomCurve3([a, a.clone().lerp(b,0.5).add(lift), b, b.clone().lerp(c,0.5).add(lift), c]);
+  if(space.beam3) { space.pipe.remove(space.beam3); space.beam3.geometry.dispose(); }
+  space.beam3=new THREE.Mesh(new THREE.TubeGeometry(space.pipeCurve,160,0.22,8,false),new THREE.MeshBasicMaterial({color:0x7fd0ff,transparent:true,opacity:0.45,depthWrite:false,blending:THREE.AdditiveBlending}));
+  space.pipe.add(space.beam3);
+}
+function updatePipeline(dt,t){
+  space.stations.forEach((s,i)=>{ s.position.y+=Math.sin(clock*1.1+i*1.6)*0.02; s.children[0].rotation.y+=dt*(0.3+i*0.1);
+    if(i===2){ s.rotation.y=Math.sin(clock*0.5)*0.35; } else s.rotation.y=Math.sin(clock*0.4+i)*0.25; });
+  space.packets.forEach((p,k)=>{ const u=((clock*0.16+k/space.packets.length)%1); space.pipeCurve.getPointAt(u,p.position); p.material.opacity=0.95*Math.sin(u*Math.PI); });
+  space.phoneScr.material.color.setScalar(0.85+0.15*Math.sin(clock*2.2));
+}
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   5. ΚΑΜΕΡΑ — ομαλές πτήσεις + απαλό parallax από το ποντίκι (όχι σύρσιμο: το κλικ είναι «επόμενο»)
+   ═════════════════════════════════════════════════════════════════════════════ */
+const cam={ from:{p:new THREE.Vector3(),t:new THREE.Vector3()}, to:{p:new THREE.Vector3(0,30,140),t:new THREE.Vector3()}, k:1, dur:1,
+  cur:{p:new THREE.Vector3(0,30,140),t:new THREE.Vector3()}, px:0, py:0, tpx:0, tpy:0 };
+function camTo(p,t,dur=2.6){ cam.from.p.copy(cam.cur.p); cam.from.t.copy(cam.cur.t); cam.to.p.set(...p); cam.to.t.set(...t); cam.k=0; cam.dur=dur; }
+function camJump(p,t){ cam.to.p.set(...p); cam.to.t.set(...t); cam.cur.p.copy(cam.to.p); cam.cur.t.copy(cam.to.t); cam.k=1; }
+/* Είσοδος σε σκηνή: αν ήρθαμε από ΑΛΛΟ 3D περιβάλλον, η κάμερα ξεκινά από το «jump» (κρύβεται
+   πίσω από το dissolve)· αν ήρθαμε από το ΙΔΙΟ, πετάει από εκεί που είναι — χωρίς κόψιμο. */
+function fly(sameScene, jumpP, jumpT, p, t, dur){ if(!sameScene) camJump(jumpP,jumpT); camTo(p,t,sameScene?Math.max(dur,3.2):dur); }
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* Πόσο πιο μακριά πρέπει να είναι η κάμερα ώστε ένα αντικείμενο πλάτους w (σε απόσταση d σε οριζόντια οθόνη)
+   να χωρά και σε κάθετη: το οριζόντιο πεδίο στενεύει με την αναλογία πλάτους/ύψους. */
+const fitDist=(d,halfW)=>Math.max(d, halfW/(Math.tan(camera.fov*Math.PI/360)*camera.aspect)*1.12);
+function updateCam(dt,clock){
+  if(cam.k<1){ cam.k=Math.min(1,cam.k+dt/cam.dur); const e=ease(cam.k); cam.cur.p.lerpVectors(cam.from.p,cam.to.p,e); cam.cur.t.lerpVectors(cam.from.t,cam.to.t,e); }
+  cam.px=lerp(cam.px,cam.tpx,Math.min(1,dt*2.2)); cam.py=lerp(cam.py,cam.tpy,Math.min(1,dt*2.2));
+  const rel=cam.cur.p.clone().sub(cam.cur.t);
+  const breathe=reduceMotion?0:Math.sin(clock*0.11)*0.035;
+  rel.applyAxisAngle(new THREE.Vector3(0,1,0),cam.px*0.07+breathe);
+  camera.position.copy(cam.cur.t).add(rel); camera.position.y+=cam.py*rel.length()*0.03;
+  camera.lookAt(cam.cur.t);
+}
+addEventListener('pointermove',e=>{ if(e.pointerType==='touch'||reduceMotion) return; cam.tpx=(e.clientX/innerWidth-0.5)*2; cam.tpy=-(e.clientY/innerHeight-0.5)*2; });
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   6. ΚΕΙΜΕΝΟ — λέξεις που εμφανίζονται μία-μία· το παλιό κείμενο φεύγει πρώτα, απαλά
+   ═════════════════════════════════════════════════════════════════════════════ */
+const ui=document.getElementById('ui');
+let textTimers=[];
+function textOut(){
+  textTimers.forEach(clearTimeout); textTimers=[];
+  [...ui.children].forEach(el=>{ el.classList.add('out'); setTimeout(()=>el.remove(),800); });
+}
+function say(blocks,{pos='',delay=0}={}){
+  const box=document.createElement('div'); box.className='txt '+pos; ui.appendChild(box);
+  let t=delay;
+  blocks.forEach(([cls,html,gap=0])=>{
+    const el=document.createElement('div'); el.className=cls;
+    // λέξη-λέξη χωρίς να σπάνε τα <span>: δουλεύουμε σε κόμβους κειμένου (τα κείμενα είναι δικά μας, σταθερά)
+    const tmp=document.createElement('div'); tmp.innerHTML=html;
+    const words=[];
+    (function walk(node,parent){ node.childNodes.forEach(n=>{
+      if(n.nodeType===3){ n.textContent.split(/(\s+)/).forEach(w=>{ if(!w) return; if(/^\s+$/.test(w)){ parent.appendChild(document.createTextNode(' ')); return; }
+        const s=document.createElement('span'); s.className='w'; s.textContent=w; parent.appendChild(s); words.push(s); }); }
+      else { const c=n.cloneNode(false); parent.appendChild(c); walk(n,c); } }); })(tmp,el);
+    box.appendChild(el);
+    t+=gap; words.forEach((w,i)=>textTimers.push(setTimeout(()=>w.classList.add('in'),t+i*48))); t+=words.length*48+220;
+  });
+  return box;
+}
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   7. ΟΙ ΣΚΗΝΕΣ — κάθε μία: περιβάλλον (park/space), είσοδος, κείμενο, ήχος
+   ═════════════════════════════════════════════════════════════════════════════ */
+const $=id=>document.getElementById(id);
+const hud=$('hud'), card=$('card'), calc=$('calc');
+let active='space', simHour=6.6, hourTo=null, dayPlaying=false, dayRate=0, slideStart=0, clock=0;   // hourTo: η ώρα γλιστράει, δεν πηδά
+
+function hideAll(){
+  hud.classList.remove('on'); card.classList.remove('on'); calc.classList.remove('on');
+  ['coins','mini','solo','final','warp','gapViz','orbWrap','pipe'].forEach(k=>{ if(space[k]) space[k].visible=false; });
+  space.globe.visible=false; space.sunGroup.visible=false;
+}
+function useScene(name){ active=name; if(renderPass) renderPass.scene=(name==='park'?park.scene:space.scene); }
+function flash(){ const f=$('flash'); f.style.transition='none'; f.style.opacity='0.85'; requestAnimationFrame(()=>{ f.style.transition='opacity 1.6s'; f.style.opacity='0'; }); }
+
+const SCENES=[
+  { name:'Αρχή', env:'space', enter(same){ hideAll(); space.globe.visible=true; space.sunGroup.visible=true; slideStart=clock;
+      fly(same,[0,-6,210],[0,6,0],[0,4,150],[0,10,0],14);
+      Sound.set({pad:0.8,cutoff:420,pulse:0,arp:0,alarm:0});
+      say([['kicker','VoltGaia'],['h0','Πόσα ευρώ έχασε<br>χθες το πάρκο σου',400],['h1','<span class="shine">— και γιατί.</span>',300]],{pos:'center',delay:900}); } },
+  { name:'Ο inverter', env:'park', enter(same){ hideAll(); dayPlaying=false; if(same) hourTo=6.55; else { simHour=6.55; hourTo=null; }
+      fly(same,[-150,9,70],[40,14,-20],[-120,7,46],[60,16,-30],9);   // κοιτάζει ανατολικά: η ανατολή φαίνεται
+      Sound.set({pad:1,cutoff:380,pulse:0,arp:0,alarm:0});
+      say([['kicker','Καρδίτσα · 06:30 · ένα πραγματικό πάρκο 500 kWp'],['h1','Ο inverter μετράει<br><span class="gold">τον εαυτό του.</span>',300],['p','Δεν ξέρει τι επέτρεπε ο ήλιος. Όταν πέφτει η παραγωγή, σου λέει <b>ότι</b> έπεσε — όχι <b>γιατί</b>, ούτε <b>πόσα ευρώ</b>.',600]],{pos:'left boxed',delay:500});
+      setTimeout(()=>{ if(current===1){ hourTo=null; dayPlaying=true; dayRate=0.09; } },same?3200:1800); } },
+  { name:'Μια πραγματική μέρα', env:'park', enter(same){ hideAll(); hud.classList.add('on');
+      hourTo=null; if(!same) simHour=7.2; simHour=Math.max(simHour,7.2); dayPlaying=true; dayRate=(19.2-simHour)/24;
+      fly(same,[0,16,82],[0,3,-8],[-70,26,62],[0,2,-6],10);
+      Sound.set({pad:1,cutoff:900,pulse:0.8,arp:0,alarm:0,bpm:76}); Sound.whoosh();
+      say([['kicker','Σάββατο 10 Οκτωβρίου 2026'],['p','Ο ήλιος και οι σκιές είναι εκεί που ήταν πραγματικά. Τα σωματίδια είναι η ενέργεια που βγήκε πραγματικά, ώρα προς ώρα. Σύρε τη μπάρα για να δεις κάθε ώρα.',150]],{pos:'top boxed',delay:400}); } },
+  { name:'Το κενό', env:'space', enter(same){ hideAll(); buildGap(); space.gapViz.visible=true; slideStart=clock;
+      const d=fitDist(118,66);       // ο άξονας της μέρας απλώνεται x∈[−60,60]· το γράφημα κάθεται κάτω από το κείμενο
+      fly(same,[-56,30,d],[0,36,0],[28,50,d*0.9],[0,38,0],10);
+      Sound.set({pad:1,cutoff:700,pulse:0.4,arp:0.3,alarm:0.8,bpm:76}); Sound.sting();
+      say([['kicker','Σάββατο 10/10 · τι επέτρεπε ο ήλιος — και τι βγήκε'],['h1','<span class="red">−€<span id="gapEur">0</span></span>',300],['p','Η μπλε επιφάνεια είναι ό,τι επέτρεπε ο ήλιος (μοντέλο). Η χρυσή, ό,τι έβγαλε το πάρκο. Ό,τι εξατμίζεται ανάμεσά τους χάθηκε: από τις 11:00, με ήλιο 787–909 W/m², η παραγωγή έμεινε στη 1 kWh την ώρα.',500]],{pos:'top center',delay:500}); } },
+  { name:'Ο δορυφόρος', env:'space', enter(same){ hideAll(); space.globe.visible=true;
+      if(camera.aspect<1.45){ const d=fitDist(150,46); fly(same,[0,10,d*1.5],[0,30,0],[10,18,d],[0,34,0],5); }   // κάθετη ή «τετράγωνη» οθόνη: κείμενο πάνω, Γη κάτω
+      else fly(same,[0,10,230],[-30,0,0],[14,22,150],[-42,6,0],5);
+      Sound.set({pad:1,cutoff:1800,pulse:0.5,arp:0.5,alarm:0,bpm:84}); Sound.whoosh();
+      say([['kicker','Το ανεξάρτητο μέτρο'],['h2','Κάθε ώρα, ένας δορυφόρος<br>κοιτάζει <span class="gold">το δικό σου</span> οικόπεδο.'],['p','Ακτινοβολία από EUMETSAT (SARAH-3), μέσω Open-Meteo, στις συντεταγμένες του πάρκου. Ο inverter λέει τι έβγαλες. Ο δορυφόρος λέει τι επέτρεπε ο ήλιος. Η διαφορά τους έχει όνομα — και τιμή.',500]],{pos:camera.aspect<1.45?'top':'left',delay:600}); } },
+  { name:'Πέντε αιτίες', env:'space', enter(same){ hideAll(); buildOrbit(); space.orbWrap.visible=true; slideStart=clock; space.selMoon=4;
+      const portrait=innerWidth<innerHeight, d=fitDist(96,48);
+      if(portrait) fly(same,[0,30,d*1.3],[0,4,0],[0,40,d*1.08],[0,6,0],4);
+      else { const d=fitDist(124,80); fly(same,[-60,30,d+30],[-29,-2,0],[-34,42,d],[-29,-2,0],4); }   // σύστημα δεξιά· κείμενο και κάρτα αριστερά
+      setTimeout(()=>{ if(current===5) showCard(4); },1400);
+      Sound.set({pad:1,cutoff:1400,pulse:0.6,arp:0.6,alarm:0,bpm:84});
+      say([['kicker','Μία απώλεια · πέντε πιθανές αιτίες'],['h2','Η καθεμία με το δικό της <span class="gold">επόμενο βήμα.</span>'],['p','Πραγματικό πάρκο, 17/08–20/10/2026 (μοντέλο). Το μέγεθος κάθε φεγγαριού είναι τα ευρώ του. Πάτα ένα.',400]],{pos:'top left',delay:500}); } },
+  { name:'Ανατροπή', env:'space', enter(same){ hideAll(); space.coins.visible=true; slideStart=clock;
+      space.coinData.forEach(c=>{ c.y=30+Math.random()*120; c.vy=6; c.frozen=false; c.col=1; });
+      fly(same,[0,0,95],[0,0,0],[0,4,80],[0,2,0],3);
+      Sound.set({pad:1,cutoff:2200,pulse:0.9,arp:0.9,alarm:0,bpm:92});
+      say([['kicker','Ανατροπή'],['h2','Κυριακή 04/10, 12:00.<br>Τιμή αγοράς: <span class="red">−22,6 €/MWh</span>.'],['p','Σε σερί 3+ ωρών με αρνητική τιμή, η ενέργεια δεν πληρώνεται — ούτε αν το πάρκο παρήγαγε. Ό,τι «χάθηκε» τότε, δεν ήταν χρήματα.',700],['h2','1.309 € <span class="dim">→</span> <span class="gold">498 €</span>',1400],['p','Τόσο ήταν η πραγματική απώλεια εσόδων του πάρκου μας από 17/08 ως 20/10, όταν αφαιρέσαμε τις ώρες χωρίς αμοιβή. Το λέμε κι όταν μας κάνει να φαινόμαστε λιγότερο εντυπωσιακοί.',300]],{pos:'left',delay:500}); } },
+  { name:'Το δικό σου πάρκο', env:'space', enter(same){ hideAll(); space.mini.visible=true; setTimeout(()=>{ if(current===7) calc.classList.add('on'); },500);
+      if(!same) camJump([60,70,140],[0,0,0]); recalc(3);
+      Sound.set({pad:1,cutoff:1600,pulse:0.6,arp:0.4,alarm:0,bpm:84}); } },
+  { name:'n = 1', env:'space', enter(same){ hideAll(); space.solo.visible=true;
+      fly(same,[0,14,40],[0,6,0],[0,10,30],[0,4,0],6);
+      Sound.set({pad:0.7,cutoff:500,pulse:0,arp:0,alarm:0});
+      say([['kicker','Ειλικρίνεια, πριν από όλα'],['h2','n = 1.'],['p','Ένα πάρκο — το δικό μας. Απόδειξη ότι ο μηχανισμός δουλεύει, όχι πόσα χάνει κάθε πάρκο. Ό,τι δεν αποδεικνύεται, το λέμε «άγνωστο». Ποτέ «μέτρηση» εκεί που είναι «μοντέλο».',600]],{pos:'center bottom',delay:600}); } },
+  { name:'Πώς ξεκινάς', env:'space', enter(same){ hideAll(); buildPipeline(); const portrait=innerWidth<innerHeight; layoutPipeline(portrait); space.pipe.visible=true;
+      if(portrait){ const d=fitDist(100,22)*1.12; fly(same,[14,10,d*1.25],[0,10,0],[8,14,d],[0,10,0],4); }
+      else { const ty=innerHeight<560?9:-3;   // χαμηλή οριζόντια οθόνη (κινητό πλάγια): ο αγωγός πιο κάτω από τον τίτλο
+        fly(same,[0,-6,130],[0,ty+1,0],[-8,10+ty+3,96],[0,ty,0],4); }
+      Sound.set({pad:1,cutoff:2400,pulse:0.7,arp:0.7,alarm:0,bpm:88});
+      say([['kicker','5 λεπτά · χωρίς νέο εξοπλισμό'],['h2','Τρία βήματα. <span class="gold">Μία φορά.</span>'],['p','Από το επόμενο πρωί, η ειδοποίηση έρχεται μόνη της.',400]],{pos:'top center',delay:500}); } },
+  { name:'VoltGaia', env:'space', enter(same){ hideAll(); buildFinal(); space.warp.visible=true; space.final.visible=true; slideStart=clock;
+      space.fTarget.forEach((t,i)=>space.fPos.set(space.fStart[i],i*3)); space.final.geometry.attributes.position.needsUpdate=true;
+      const fz=fitDist(78,44);      // «VoltGaia»: πλάτος ~82 μονάδες
+      fly(same,[0,0,fz+42],[0,6,0],[0,2,fz],[0,6,0],5);
+      Sound.set({pad:1,cutoff:5000,pulse:1,arp:1,alarm:0,bpm:96}); Sound.riser();
+      setTimeout(()=>{ if(current===10){ Sound.impact(); flash(); } },3700);
+      setTimeout(()=>{ if(current!==10) return;
+        const b=say([['kicker','voltgaia.gr'],['h2','Πόσα ευρώ έχασε χθες το πάρκο σου<br><span class="shine">— και γιατί.</span>'],['p','Δωρεάν στη δοκιμαστική φάση · για πάρκα με Huawei FusionSolar',300]],{pos:'center bottom'});
+        const a=document.createElement('a'); a.className='cta'; a.href='https://voltgaia.gr/'; a.target='_blank'; a.rel='noopener'; a.textContent='Ξεκίνα δωρεάν →'; b.appendChild(a); },4300); } },
+];
+
+// καταρράκτης: κάρτα πληροφοριών (μόνο textContent) + επιλογή με κλικ/hover
+function showCard(i){ const d=space.moons[i].userData; space.selMoon=i;
+  card.replaceChildren(); const k=document.createElement('div'); k.className='kicker'; k.textContent=d.ghost?'Αιτία · δεν χρεώνεται':'Αιτία'; card.appendChild(k);
+  const h=document.createElement('h3'); h.textContent=d.k; card.appendChild(h);
+  const e=document.createElement('div'); e.className='eur'; e.style.color='#'+new THREE.Color(d.col).getHexString(); e.textContent=d.ghost?'0 €':'−€'+d.eur; card.appendChild(e);
+  const p=document.createElement('p'); p.className='act'; p.textContent='Τι μπορείς να κάνεις: '+d.act; card.appendChild(p);
+  card.classList.add('on');
+}
+const ray=new THREE.Raycaster(), mouse=new THREE.Vector2(); let hoverBar=-1;
+function barAt(x,y){ mouse.set(x/innerWidth*2-1,-(y/innerHeight)*2+1); ray.setFromCamera(mouse,camera); if(!space.moons) return -1; const hit=ray.intersectObjects(space.moons,false)[0]; return hit?space.moons.indexOf(hit.object):-1; }
+addEventListener('pointermove',e=>{ if(current!==5||e.pointerType==='touch') return; const i=barAt(e.clientX,e.clientY);
+  if(i>=0&&i!==hoverBar){ hoverBar=i; showCard(i); Sound.tick(); } document.body.style.cursor=i>=0?'zoom-in':''; });
+// αριθμομηχανή
+function recalc(dur=1.2){ const k=+$('iK').value, p=+$('iP').value, l=+$('iL').value;
+  $('vK').textContent=k.toLocaleString('el-GR')+' kWp'; $('vP').textContent=p+' €/MWh'; $('vL').textContent=l.toLocaleString('el-GR')+'%';
+  $('res').textContent='−€'+nf(k*1400*l/100*p/1000); setMini(k); space.mini.position.x=innerWidth>760?50:0; const mx=space.mini.position.x*0.3, S=space.miniSpan;
+  if(innerWidth<innerHeight){ const d=fitDist(S*0.9+34,S*0.62+4); camTo([d*0.32,d*0.6,d*0.74],[0,-d*0.27,0],dur); }
+  else { const f=Math.max(1,1.62/camera.aspect);   // στενότερη οριζόντια οθόνη (tablet): η κάμερα πίσω, να χωρά όλο το πάρκο
+    camTo([mx+(S*0.55+20)*f,(S*0.45+18)*f,(S*0.7+30)*f],[mx,0,0],dur); } }
+['iK','iP','iL'].forEach(id=>$(id).addEventListener('input',()=>{ recalc(); Sound.tick(); }));
+
+// μπάρα του χρόνου (HUD)
+const track=$('track'); DAY.forEach(r=>{ const i=document.createElement('i'); i.className=isStop(r)?'bad':'ok'; track.appendChild(i); });
+function scrubFrom(e){ const r=$('scrub').getBoundingClientRect(); hourTo=null; simHour=8+clamp((e.clientX-r.left)/r.width,0,1)*11; dayPlaying=false; park.parts.length=0; }
+let scrubbing=false; $('scrub').addEventListener('pointerdown',e=>{ scrubbing=true; $('scrub').setPointerCapture(e.pointerId); scrubFrom(e); });
+$('scrub').addEventListener('pointermove',e=>{ if(scrubbing) scrubFrom(e); }); $('scrub').addEventListener('pointerup',()=>scrubbing=false);
+function updateHud(h){ const t=totalsAt(h), r=rowAt(h), hh=Math.floor(h), mm=Math.floor((h-hh)*60);
+  $('hTime').textContent=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0'); $('hMade').textContent=nf(t.made);
+  $('hSun').textContent=r?nf(r[3]):'0'; $('hLost').textContent='€'+nf(t.lost*PRICE);
+  $('head').style.left=(clamp((h-8)/11,0,1)*100)+'%'; [...track.children].forEach((s,i)=>s.classList.toggle('on',h>=DAY[i][0])); }
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   8. ΜΕΤΑΒΑΣΕΙΣ & ΠΛΟΗΓΗΣΗ — κλικ οπουδήποτε = επόμενη σκηνή, πάντα απαλά
+   ═════════════════════════════════════════════════════════════════════════════ */
+let current=-1, lockedUntil=0, pendingSwitch=null;
+const snap=$('snap'), snapCtx=snap.getContext('2d');
+const dots=$('dots'); SCENES.forEach((s,i)=>{ const d=document.createElement('i'); d.title=s.name; d.onclick=()=>go(i); dots.appendChild(d); });
+const aspectBucket=()=>camera.aspect<1?'portrait':camera.aspect<1.45?'square':'wide';
+let lastBucket=aspectBucket(), reflowT=0;
+function go(i){
+  const now=performance.now();
+  if(now<lockedUntil) return;                       // γρήγορα διπλά κλικ: αγνοούνται όσο τρέχει η μετάβαση
+  i=(i+SCENES.length)%SCENES.length; if(i===current) return;
+  lockedUntil=now+900;
+  const prev=current; current=i;
+  [...dots.children].forEach((d,j)=>d.classList.toggle('on',j===i));
+  $('progress').style.width=((i+1)/SCENES.length*100)+'%';
+  $('hint').classList.toggle('hide',i>1);   // μετά τη 2η σκηνή ο θεατής ξέρει ότι το κλικ προχωρά
+  hoverBar=-1; document.body.style.cursor='';
+  textOut();
+  const S=SCENES[i], same=prev>=0 && SCENES[prev].env===S.env;
+  if(same){ S.enter(true); return; }                // ίδιο περιβάλλον: η κάμερα πετάει, καμία αλλαγή εικόνας
+  // ΑΛΛΟ περιβάλλον: στο επόμενο καρέ, ΑΜΕΣΩΣ μετά το render, κρατάμε στιγμιότυπο και αλλάζουμε σκηνή
+  pendingSwitch=()=>{ useScene(S.env); S.enter(false); };
+  if(prev<0){ pendingSwitch(); pendingSwitch=null; }  // πρώτη φορά: δεν υπάρχει τίποτα να «λιώσει»
+}
+function dissolveFromCanvas(){
+  // Ο καμβάς WebGL διαβάζεται έγκυρα μόνο μέσα στο ίδιο καρέ που ζωγραφίστηκε (χωρίς preserveDrawingBuffer).
+  const w=Math.round(innerWidth*Math.min(devicePixelRatio,1.25)), h=Math.round(innerHeight*Math.min(devicePixelRatio,1.25));
+  if(snap.width!==w||snap.height!==h){ snap.width=w; snap.height=h; }
+  try{ snapCtx.drawImage(canvas,0,0,w,h); }catch(e){ return; }   // αν αποτύχει: απλώς αλλάζει χωρίς dissolve
+  snap.classList.remove('go'); snap.style.opacity='1';
+  void snap.offsetWidth;                                           // reflow: το transition να ξεκινά από το «ορατό»
+  snap.classList.add('go'); setTimeout(()=>{ snap.style.opacity='0'; },60);
+}
+function next(){ Sound.init(); go(current+1); }
+function prev(){ Sound.init(); go(current-1); }
+addEventListener('click',e=>{
+  if(e.target.closest('button,a,input,label,#hud,#calc,#card,#dots')) return;   // χειριστήρια: δεν αλλάζουν σκηνή
+  if(current===5){ const i=barAt(e.clientX,e.clientY); if(i>=0){ Sound.init(); showCard(i); Sound.tick(); return; } }
+  next();
+});
+$('prev').addEventListener('click',prev);
+$('mute').addEventListener('click',()=>{ Sound.init(); $('mute').textContent=Sound.toggle()?'🔇':'🔊'; });
+addEventListener('keydown',e=>{
+  if(e.target.closest && e.target.closest('input')) return;
+  if(['ArrowRight',' ','PageDown','Enter'].includes(e.key)){ e.preventDefault(); next(); }
+  else if(['ArrowLeft','PageUp'].includes(e.key)){ e.preventDefault(); prev(); }
+  else if(e.key==='m'||e.key==='M') $('mute').click();
+});
+let tx0=null, ty0=null;
+addEventListener('touchstart',e=>{ tx0=e.touches[0].clientX; ty0=e.touches[0].clientY; },{passive:true});
+addEventListener('touchend',e=>{ if(tx0==null||e.target.closest('#hud,#calc')) { tx0=null; return; }
+  const dx=e.changedTouches[0].clientX-tx0, dy=e.changedTouches[0].clientY-ty0; tx0=null;
+  if(Math.abs(dx)>70 && Math.abs(dx)>Math.abs(dy)) dx<0?next():prev(); },{passive:true});   // swipe· το απλό tap το πιάνει το click
+addEventListener('resize',()=>{ camera.aspect=W()/H(); camera.updateProjectionMatrix(); renderer.setSize(W(),H()); if(composer) composer.setSize(W(),H());
+  if(cine) cine.uniforms.uRes.value.set(W(),H());
+  // περιστροφή κινητού/tablet: η σκηνή ξαναστήνεται για τον νέο προσανατολισμό (κάμερα, κείμενο, διάταξη)
+  clearTimeout(reflowT); reflowT=setTimeout(()=>{ const b=aspectBucket(); if(b===lastBucket) return; lastBucket=b;
+    if(current>=0){ textOut(); SCENES[current].enter(true); } },350); });
+canvas.addEventListener('webglcontextlost',e=>{ e.preventDefault(); $('nogl').style.display='flex';
+  document.querySelector('#nogl .p').textContent='Η κάρτα γραφικών σταμάτησε προσωρινά. Ανανέωσε τη σελίδα.'; });
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   9. LENS FLARE — κύκλοι στη γραμμή ήλιος → κέντρο οθόνης, μόνο όταν ο ήλιος φαίνεται
+   ═════════════════════════════════════════════════════════════════════════════ */
+const flareEl=$('flare'), FLARES=[[0,180,'rgba(255,220,150,.22)'],[0.35,40,'rgba(255,190,120,.25)'],[0.62,90,'rgba(120,180,255,.12)'],
+  [0.85,26,'rgba(255,240,200,.3)'],[1.25,140,'rgba(255,170,90,.08)'],[1.6,60,'rgba(150,210,255,.14)']]
+  .map(([k,sz,c])=>{ const d=document.createElement('i'); d.style.width=d.style.height=sz+'px';
+    d.style.background=`radial-gradient(circle, ${c} 0%, ${c.replace(/[\d.]+\)$/,'0)')} 70%)`; flareEl.appendChild(d); return {k,d}; });
+const sunNdc=new THREE.Vector3();
+function updateFlare(sunWorld, strength){
+  sunNdc.copy(sunWorld).project(camera);
+  const vis = strength>0 && sunNdc.z<1 && Math.abs(sunNdc.x)<1.15 && Math.abs(sunNdc.y)<1.15;
+  const sx=(sunNdc.x*0.5+0.5)*innerWidth, sy=(-sunNdc.y*0.5+0.5)*innerHeight, cx=innerWidth/2, cy=innerHeight/2;
+  const fade=vis?strength*clamp(1.25-Math.hypot(sunNdc.x,sunNdc.y)*0.6,0,1):0;
+  FLARES.forEach(({k,d})=>{ d.style.left=(sx+(cx-sx)*k*2)+'px'; d.style.top=(sy+(cy-sy)*k*2)+'px'; d.style.opacity=fade.toFixed(3); });
+}
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   10. ΒΡΟΧΟΣ
+   ═════════════════════════════════════════════════════════════════════════════ */
+let last=performance.now(), broken=false;
+const sunWorld=new THREE.Vector3();
+function frame(now){
+  requestAnimationFrame(frame);
+  if(broken || document.hidden){ last=now; return; }
+  const dt=Math.min(0.1,(now-last)/1000); last=now; clock+=dt;
+  try{
+    let flareStrength=0;
+    if(active==='park'){
+      if(hourTo!=null){ simHour=lerp(simHour,hourTo,1-Math.pow(0.03,dt)); if(Math.abs(simHour-hourTo)<0.01){ simHour=hourTo; hourTo=null; } }
+      if(dayPlaying){ simHour+=dt*dayRate;
+        if(current===2 && simHour>=19.2){ simHour=19.2; dayPlaying=false; }
+        if(current===1 && simHour>=7.6){ simHour=7.6; dayPlaying=false; } }
+      const st=updatePark(simHour,dt,clock);
+      sunWorld.copy(park.sunGlow.position); flareStrength=st.el>0.02?clamp(st.el*6,0,1)*(park.sunGlow.visible?1:0):0;
+      if(current===2){ updateHud(simHour); Sound.set({alarm:st.stopped?1:0, cutoff:st.stopped?500:900}); }
+      if(bloom){ bloom.strength=0.32; bloom.threshold=0.93; }   // φωτεινή μέρα: λίγο bloom, αλλιώς «καίγεται»
+    } else {
+      space.stars.rotation.y+=dt*0.004;
+      if(space.sunGroup.visible){ // ΑΡΧΗ: ο ήλιος ανατέλλει πίσω από το χείλος της Γης
+        // από την κάμερα, ο ήλιος ξεπερνά τον δίσκο της Γης (R=40) μόνο για y > ~165 στο z=−520
+        const k=ease(clamp((clock-slideStart)/10,0,1)); space.sunGroup.position.set(-60,lerp(100,210,k),-520);
+        space.sunRays.material.rotation=clock*0.03; sunWorld.copy(space.sunGroup.position); flareStrength=0.8*clamp((k-0.62)/0.38,0,1); }
+      if(space.globe.visible){ space.globe.rotation.y=space.globeY+Math.sin(clock*0.12)*0.18+(current===0?clock*0.01:0);
+        const a=clock*0.5, sp=new THREE.Vector3(Math.cos(a)*58,18+Math.sin(a*0.7)*6,Math.sin(a)*58);
+        space.sat.visible=space.beam.visible=current===4;
+        space.sat.position.copy(sp); space.sat.lookAt(space.target); const mid=sp.clone().add(space.target).multiplyScalar(0.5), len=sp.distanceTo(space.target);
+        space.beam.position.copy(mid); space.beam.scale.set(1,len,1); space.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),space.target.clone().sub(sp).normalize());
+        space.beam.material.opacity=0.22+0.18*Math.sin(clock*6); const rs=1+0.5*((clock*0.8)%1); space.ring.scale.setScalar(rs); space.ring.material.opacity=1-((clock*0.8)%1); }
+      if(space.gapViz && space.gapViz.visible) updateGap(dt,clock-slideStart);
+      if(space.orbWrap && space.orbWrap.visible) updateOrbit(dt,clock-slideStart);
+      if(space.pipe && space.pipe.visible) updatePipeline(dt,clock-slideStart);
+      if(space.coins.visible){ const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), eu=new THREE.Euler(), v=new THREE.Vector3(), sc=new THREE.Vector3(1,1,1), col=new THREE.Color();
+        const freezeT=clock-slideStart>4.5;  // μετά από λίγο: «αρνητική τιμή» → τα νομίσματα παγώνουν
+        space.coinData.forEach((c,i)=>{ if(freezeT && !c.frozen && Math.random()<dt*0.9){ c.frozen=true; if(Math.random()<0.15) Sound.coin(true); }
+          if(c.frozen){ c.vy=lerp(c.vy,-0.6,dt*2); c.col=Math.max(0.0,c.col-dt*0.8); } else { c.vy=Math.min(c.vy+dt*14,40); if(Math.random()<dt*0.15) Sound.coin(false); }
+          c.y-=c.vy*dt; if(c.y<-45){ c.y=60+Math.random()*60; c.vy=6; } c.rx+=dt*(c.frozen?0.3:3); c.ry+=dt*(c.frozen?0.2:2);
+          m4.compose(v.set(c.x,c.y,c.z),q.setFromEuler(eu.set(c.rx,c.ry,0)),sc); space.coins.setMatrixAt(i,m4);
+          space.coins.setColorAt(i,col.setRGB(lerp(0.32,1,c.col),lerp(0.34,0.70,c.col),lerp(0.38,0.18,c.col))); });
+        space.coins.instanceMatrix.needsUpdate=true; if(space.coins.instanceColor) space.coins.instanceColor.needsUpdate=true; }
+      if(space.mini.visible) space.mini.rotation.y+=dt*0.08;
+      if(space.solo.visible){ space.solo.rotation.y+=dt*0.25; space.solo.rotation.x=0.35+Math.sin(clock*0.5)*0.1; }
+      if(space.final && space.final.visible){ const k=clamp((clock-slideStart-1.2)/3.2,0,1), e=ease(k), P=space.fPos, T=space.fTarget, S0=space.fStart;
+        for(let i=0;i<T.length;i++){ const w=Math.sin(clock*2+i*0.37)*(1-e)*2; P[i*3]=lerp(S0[i][0],T[i][0],e)+w; P[i*3+1]=lerp(S0[i][1],T[i][1],e)+w*0.5; P[i*3+2]=lerp(S0[i][2],T[i][2],e)+Math.sin(clock+i)*0.15*e; }
+        space.final.geometry.attributes.position.needsUpdate=true;
+        const wk=clamp(1-(clock-slideStart-3.4)/1.5,0,1); space.warp.material.opacity=0.65*wk; const WP=space.warp.geometry.attributes.position.array;
+        space.warpData.forEach((s,i)=>{ s.z+=dt*(380*wk+20); if(s.z>40) s.z-=900; const len=6+40*wk; WP.set([s.x,s.y,s.z,s.x,s.y,s.z-len],i*6); });
+        space.warp.geometry.attributes.position.needsUpdate=true; if(bloom){ bloom.strength=0.7+0.9*(1-wk)*(0.5+0.5*Math.sin(clock*1.5)); bloom.threshold=0.8; } }
+      else if(bloom){ bloom.strength=current===0?0.95:0.7; bloom.threshold=current===0?0.7:0.86; }
+    }
+    updateCam(dt,clock);
+    updateFlare(sunWorld,flareStrength);
+    if(cine) cine.uniforms.uTime.value=clock;
+    if(composer){ renderPass.camera=camera; composer.render(); } else renderer.render(active==='park'?park.scene:space.scene,camera);
+    // αλλαγή περιβάλλοντος: στιγμιότυπο ΤΩΡΑ (το buffer είναι ακόμη έγκυρο), μετά αλλάζουμε σκηνή
+    if(pendingSwitch){ dissolveFromCanvas(); const f=pendingSwitch; pendingSwitch=null; f(); }
+  }catch(err){ broken=true; console.error('presentation:',err); $('nogl').style.display='flex';
+    document.querySelector('#nogl .p').textContent='Κάτι πήγε στραβά στη σχεδίαση. Ανανέωσε τη σελίδα.'; }
+}
+// ΓΡΑΜΜΑΤΟΣΕΙΡΕΣ: οι ετικέτες του 3D είναι καμβάς — ο browser ΔΕΝ κατεβάζει μόνος του το ελληνικό
+// υποσύνολο της Inter για καμβά. Το ζητάμε ρητά, με ελληνικό κείμενο, για κάθε βάρος που χρησιμοποιούμε.
+const FONT_SPECS=['400 20px Inter','500 20px Inter','600 20px Inter','700 20px Inter','800 20px Inter','900 20px Inter',
+  '500 20px "JetBrains Mono"','700 20px "JetBrains Mono"','800 20px "JetBrains Mono"'];
+const fontsReady=(document.fonts && document.fonts.load)
+  ? Promise.race([Promise.all(FONT_SPECS.map(f=>document.fonts.load(f,'ΑαΩωάέ€0123'))), new Promise(r=>setTimeout(r,3500))]).catch(()=>{})
+  : Promise.resolve();
+let setsBuilt=false;
+fontsReady.then(()=>{ try{ buildGap(); buildOrbit(); buildPipeline(); buildFinal(); setsBuilt=true; }catch(e){ console.error('sets:',e); } });
+// ΕΝΑΡΞΗ: η πρώτη σκηνή παίζει αμέσως (χωρίς κλικ)· ο ήχος ξεκινά με το πρώτο κλικ
+setMini(500);
+go(0); requestAnimationFrame(frame);
+requestAnimationFrame(()=>$('veil').classList.add('off'));
+</script>
+</body>
+</html>

@@ -187,6 +187,8 @@
     }
     .project-media img { width: 100%; height: 100%; object-fit: cover; }
     .project-media svg { width: 100%; height: 100%; }
+    /* the presentation is laid out at 960×540 and scaled to cover the media area (script next to the iframe) */
+    .project-media iframe { position: absolute; left: 0; top: 0; width: 960px; height: 540px; border: 0; transform-origin: 0 0; }
     .project-media canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .6s; }
     .project-media canvas.ready { opacity: 1; }
     .project-body { display: flex; flex-direction: column; gap: 1rem; padding: 1.5rem; flex: 1; }
@@ -542,42 +544,15 @@
           <!-- 4. Voltgaia.gr – picture: panel, sun and grid pylon, with the three losses tagged in € -->
           <article class="project reveal">
             <div class="project-media">
-              <svg class="illu" viewBox="0 0 640 360" role="img" aria-label="A solar panel, the sun and a grid pylon, with the three kinds of loss labelled and priced in euros">
-                <!-- ground -->
-                <line x1="40" y1="290" x2="600" y2="290" class="s-border" stroke-width="2"/>
-
-                <!-- sun (accent) and its light towards the panel -->
-                <circle cx="92" cy="82" r="20" fill="none" class="s-accent" stroke-width="2.5"/>
-                <path d="M122.0 82.0L132.0 82.0M113.2 103.2L120.3 110.3M92.0 112.0L92.0 122.0M70.8 103.2L63.7 110.3M62.0 82.0L52.0 82.0M70.8 60.8L63.7 53.7M92.0 52.0L92.0 42.0M113.2 60.8L120.3 53.7" class="s-accent" stroke-width="2.5" stroke-linecap="round"/>
-                <path d="M128 104L196 150M118 118L172 200" class="s-accent" stroke-width="1.5" stroke-dasharray="3 6" stroke-linecap="round" opacity=".7"/>
-
-                <!-- panel on its supports -->
-                <path d="M186 256V290M356 256V290M410 210V290" class="s-line" stroke-width="3" stroke-linecap="round"/>
-                <polygon points="150,256 390,256 436,150 196,150" class="f-card s-line" stroke-width="2.5" stroke-linejoin="round"/>
-                <path d="M190 256L236 150M230 256L276 150M270 256L316 150M310 256L356 150M350 256L396 150M165 221L405 221M181 185L421 185" class="s-line" stroke-width="1.2" opacity=".7"/>
-                <!-- dust on the panel -->
-                <g class="f-muted" opacity=".75"><circle cx="330" cy="176" r="2.5"/><circle cx="352" cy="190" r="2"/><circle cx="372" cy="172" r="2.5"/><circle cx="344" cy="206" r="2"/><circle cx="390" cy="194" r="2"/><circle cx="366" cy="218" r="2.5"/><circle cx="398" cy="170" r="2"/></g>
-
-                <!-- cable to the grid pylon -->
-                <path d="M424 200C470 226 500 214 532 186" fill="none" class="s-line" stroke-width="2"/>
-                <path d="M514 290L540 138L566 290M527 214H553M521 250H559M506 186H574M516 160H564" fill="none" class="s-line" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-
-                <!-- the three losses, each priced in euros -->
-                <g class="s-line" stroke-width="1.5"><path d="M360 96V170M540 96V134M220 318V280"/></g>
-                <g font-size="12.5">
-                  <rect x="282" y="64" width="156" height="32" rx="16" class="f-card s-border" stroke-width="1.5"/>
-                  <text x="298" y="85" data-el="Ρύπανση πάνελ">Panel soiling</text>
-                  <text x="424" y="86" text-anchor="end" font-size="15" font-weight="800" class="t-accent">€</text>
-
-                  <rect x="484" y="64" width="112" height="32" rx="16" class="f-card s-border" stroke-width="1.5"/>
-                  <text x="500" y="85" data-el="Δίκτυο">Grid</text>
-                  <text x="582" y="86" text-anchor="end" font-size="15" font-weight="800" class="t-accent">€</text>
-
-                  <rect x="130" y="312" width="180" height="32" rx="16" class="f-card s-border" stroke-width="1.5"/>
-                  <text x="146" y="333" data-el="Συντήρηση (O&amp;M)">Maintenance (O&amp;M)</text>
-                  <text x="296" y="334" text-anchor="end" font-size="15" font-weight="800" class="t-accent">€</text>
-                </g>
-              </svg>
+              <iframe src="assets/voltgaia-presentation.html" title="VoltGaia: 3D presentation" loading="lazy"></iframe>
+              <script>
+                (function () {
+                  var frame = document.currentScript.previousElementSibling, box = frame.parentElement;
+                  function fit() { frame.style.transform = 'scale(' + Math.max(box.clientWidth / 960, box.clientHeight / 540) + ')'; }
+                  fit();
+                  if ('ResizeObserver' in window) new ResizeObserver(fit).observe(box); else addEventListener('resize', fit);
+                })();
+              </script>
             </div>
             <div class="project-body">
               <div>
