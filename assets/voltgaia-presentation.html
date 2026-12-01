@@ -161,6 +161,7 @@
 <div id="nav">
   <button class="nb" id="prev" type="button" aria-label="Προηγούμενη σκηνή">←</button>
   <div id="dots"></div>
+  <button class="nb" id="next" type="button" aria-label="Επόμενη σκηνή">→</button>
   <button class="nb" id="mute" type="button" aria-label="Ήχος">🔊</button>
 </div>
 <div id="hint">κλικ οπουδήποτε · συνέχεια</div>
@@ -967,13 +968,21 @@ function dissolveFromCanvas(){
   snap.classList.add('go'); setTimeout(()=>{ snap.style.opacity='0'; },60);
 }
 function next(){ Sound.init(); go(current+1); }
-function prev(){ Sound.init(); go(current-1); }
-addEventListener('click',e=>{
-  if(e.target.closest('button,a,input,label,#hud,#calc,#card,#dots')) return;   // χειριστήρια: δεν αλλάζουν σκηνή
-  if(current===5){ const i=barAt(e.clientX,e.clientY); if(i>=0){ Sound.init(); showCard(i); Sound.tick(); return; } }
+function prev(){ Sound.init(); if(current>0) go(current-1); }   // στην 1η σκηνή το ← δεν πηδάει στο τέλος
+// tap/κλικ οπουδήποτε = επόμενη σκηνή. Στο κινητό το πιάνουμε από το touchend (παρακάτω),
+// γιατί σε iPhone το click συχνά δεν φτάνει όταν πατάς πάνω στον καμβά.
+let lastTouchTap=0;
+function tapAt(target,x,y){
+  if(target.closest('button,a,input,label,#hud,#calc,#card,#dots')) return;   // χειριστήρια: δεν αλλάζουν σκηνή
+  if(current===5){ const i=barAt(x,y); if(i>=0){ Sound.init(); showCard(i); Sound.tick(); return; } }
   next();
+}
+addEventListener('click',e=>{
+  if(performance.now()-lastTouchTap<700) return;    // το ίδιο tap το χειρίστηκε ήδη το touchend
+  tapAt(e.target,e.clientX,e.clientY);
 });
 $('prev').addEventListener('click',prev);
+$('next').addEventListener('click',next);
 $('mute').addEventListener('click',()=>{ Sound.init(); $('mute').textContent=Sound.toggle()?'🔇':'🔊'; });
 addEventListener('keydown',e=>{
   if(e.target.closest && e.target.closest('input')) return;
@@ -985,7 +994,10 @@ let tx0=null, ty0=null;
 addEventListener('touchstart',e=>{ tx0=e.touches[0].clientX; ty0=e.touches[0].clientY; },{passive:true});
 addEventListener('touchend',e=>{ if(tx0==null||e.target.closest('#hud,#calc')) { tx0=null; return; }
   const dx=e.changedTouches[0].clientX-tx0, dy=e.changedTouches[0].clientY-ty0; tx0=null;
-  if(Math.abs(dx)>70 && Math.abs(dx)>Math.abs(dy)) dx<0?next():prev(); },{passive:true});   // swipe· το απλό tap το πιάνει το click
+  if(Math.abs(dx)>70 && Math.abs(dx)>Math.abs(dy)) { dx<0?next():prev(); return; }          // swipe
+  if(Math.abs(dx)<12 && Math.abs(dy)<12){ const t=e.changedTouches[0], el=document.elementFromPoint(t.clientX,t.clientY)||e.target;
+    if(el.closest('button,a,input,label,#dots')) return;                                       // κουμπιά: τα αφήνουμε στο δικό τους click
+    lastTouchTap=performance.now(); tapAt(el,t.clientX,t.clientY); } },{passive:true});        // απλό tap
 addEventListener('resize',()=>{ camera.aspect=W()/H(); camera.updateProjectionMatrix(); renderer.setSize(W(),H()); if(composer) composer.setSize(W(),H());
   if(cine) cine.uniforms.uRes.value.set(W(),H());
   // περιστροφή κινητού/tablet: η σκηνή ξαναστήνεται για τον νέο προσανατολισμό (κάμερα, κείμενο, διάταξη)
