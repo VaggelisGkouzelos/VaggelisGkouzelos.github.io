@@ -594,6 +594,49 @@
             </div>
           </article>
 
+          <!-- 6. EMguard (full width, like the featured card, so the grid stays even) – picture: fraud losses on the unseen test transactions -->
+          <article class="project featured reveal">
+            <div class="project-media">
+              <svg class="illu" viewBox="0 0 640 360" role="img" aria-label="Fraud losses on unseen transactions: 7,729 euros with no model, 3,469 with EM, 3,306 with logistic regression">
+                <text x="34" y="48" font-size="11" class="mono t-muted" data-el="ΑΠΩΛΕΙΕΣ ΑΠΟ ΑΠΑΤΕΣ · ΑΓΝΩΣΤΕΣ ΣΥΝΑΛΛΑΓΕΣ · €">FRAUD LOSSES · UNSEEN TRANSACTIONS · €</text>
+
+                <text x="34" y="92" font-size="13" data-el="Χωρίς μοντέλο">No model</text>
+                <rect x="34" y="102" width="360" height="28" rx="3" class="f-muted"/>
+                <text x="404" y="122" font-size="15" font-weight="700" data-el="7.729">7,729</text>
+
+                <text x="34" y="172" font-size="13" data-el="EM (GMM) από το μηδέν">EM (GMM) from scratch</text>
+                <rect x="34" y="182" width="162" height="28" rx="3" class="f-line"/>
+                <text x="206" y="202" font-size="15" font-weight="700" data-el="3.469">3,469</text>
+
+                <text x="34" y="252" font-size="13" font-weight="600" class="t-accent" data-el="Logistic regression">Logistic regression</text>
+                <rect x="34" y="262" width="154" height="28" rx="3" class="f-accent"/>
+                <text x="198" y="282" font-size="15" font-weight="700" class="t-accent" data-el="3.306">3,306</text>
+
+                <line x1="466" y1="86" x2="466" y2="296" class="s-border" stroke-width="1"/>
+                <text x="486" y="132" font-size="13" font-style="italic" class="t-muted" data-el="Όριο σε €,">Threshold in €,</text>
+                <text x="486" y="152" font-size="13" font-style="italic" class="t-muted" data-el="τεστ μία φορά:">tested once:</text>
+                <text x="486" y="206" font-size="40" font-weight="800" class="t-accent" data-el="57%">57%</text>
+                <text x="486" y="234" font-size="12" class="t-muted" data-el="των απωλειών">of fraud losses</text>
+                <text x="486" y="251" font-size="12" class="t-muted" data-el="αποφεύγεται">prevented</text>
+              </svg>
+            </div>
+            <div class="project-body">
+              <div>
+                <p class="project-kind" data-el="Ανίχνευση απάτης σε κάρτες">Credit-Card Fraud Detection</p>
+                <h3>EMguard</h3>
+              </div>
+              <dl class="psr">
+                <div><dt data-el="Πρόβλημα">Problem</dt><dd data-el="Μόνο 0,17% των συναλλαγών είναι απάτες: ένα μοντέλο που λέει πάντα «κανονική» έχει 99,9% ακρίβεια και δεν πιάνει καμία.">Only 0.17% of transactions are fraud: a model that always says “normal” is 99.9% accurate and catches none.</dd></div>
+                <div><dt data-el="Λύση">Solution</dt><dd data-el="EM για Gaussian Mixture γραμμένο από το μηδέν σε NumPy, σε σύγκριση με logistic regression, MLP και SVM. Χρονολογικό split και όριο συναγερμού με βάση το κόστος σε €.">EM for a Gaussian Mixture written from scratch in NumPy, compared with logistic regression, MLP and SVM. Chronological split and a € cost-based alert threshold.</dd></div>
+                <div class="result"><dt data-el="Αποτέλεσμα">Result</dt><dd data-el="Σε συναλλαγές που το μοντέλο δεν είχε δει: <strong>57% λιγότερες απώλειες</strong> από απάτες.">On transactions the model had not seen: <strong>57% fewer fraud losses</strong>.</dd></div>
+              </dl>
+              <ul class="tags"><li>Python</li><li>NumPy</li><li>scikit-learn</li><li>Optuna</li></ul>
+              <div class="project-links">
+                <a href="https://github.com/VaggelisGkouzelos/EMguard" target="_blank" rel="noopener">GitHub ↗</a>
+              </div>
+            </div>
+          </article>
+
         </div>
       </div>
     </section>
